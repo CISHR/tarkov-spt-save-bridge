@@ -362,6 +362,8 @@ class HostPanel(ttk.Frame):
         self.var_mode.set(MODE_SERVE)
         self._auto_started = False
         self.start_listen(serve=True)
+        if self.server.running:
+            self.app.show_banner("已进入散场回传，队友可以拉取存档", "ok")
 
     def _server_running_by_us(self) -> bool:
         return self._server_proc is not None and self._server_proc.poll() is None
