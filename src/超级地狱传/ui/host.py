@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import os
 import queue
+import shutil
+import socket
 import subprocess
+import tempfile
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -26,6 +29,7 @@ class HostPanel(ttk.Frame):
         self._q: queue.Queue = queue.Queue()
         self._alive = True
         self._server_proc: subprocess.Popen | None = None
+        self._server_poll_job: str | None = None
         self._team: dict[str, str] = {}
         self._mode = MODE_RECEIVE
         # 网络线程只读这些普通字段，绝不直接访问 Tk 变量。
@@ -85,13 +89,15 @@ class HostPanel(ttk.Frame):
         self.code_row = ttk.Frame(row3)
         self.code_row.grid(row=0, column=1, sticky="w", padx=(12, 0))
         self.code_inner = ttk.Frame(self.code_row)
-        self.code_inner.pack(anchor="w")
+        self.code_inner.pack(side="left", anchor="w")
         ttk.Label(self.code_inner, text="连接码").pack(side="left")
         self.var_code = tk.StringVar()
         self.ent_code = ttk.Entry(self.code_inner, textvariable=self.var_code, width=10)
         self.ent_code.pack(side="left", padx=(8, 6))
-        ttk.Button(self.code_inner, text="复制", width=6, command=self._copy_code).pack(side="left", padx=(8, 0))
-        ttk.Button(self.code_inner, text="换一个", width=8, command=self._regen_code).pack(side="left", padx=(6, 0))
+        ttk.Button(self.code_inner, text="换一个", width=8, command=self._regen_code).pack(
+            side="left", padx=(6, 0))
+        ttk.Button(self.code_row, text="复制连接", width=9, command=self._copy_connection).pack(
+            side="left", padx=(8, 0))
         for var in (self.var_dir, self.var_code, self.var_auth):
             var.trace_add("write", lambda *_: self._snapshot_server_state())
 
@@ -193,7 +199,7 @@ class HostPanel(ttk.Frame):
     def _toggle_auth(self) -> None:
         enabled = bool(self.var_auth.get())
         if enabled:
-            self.code_inner.pack()
+            self.code_inner.pack(side="left", anchor="w")
             self.ent_code.configure(state="normal")
             if not self.var_code.get().strip():
                 self._regen_code()
@@ -211,13 +217,62 @@ class HostPanel(ttk.Frame):
         except Exception:
             pass
 
-    def _copy_code(self) -> None:
-        code = self.var_code.get().strip()
-        if not code:
+    def _copy_connection(self) -> None:
+        port_text = self.var_port.get().strip()
+        try:
+            port = int(port_text)
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("端口有误", "监听端口必须是 1-65535 之间的数字。")
             return
-        self.root.clipboard_clear()
-        self.root.clipboard_append(f"连接码：{code}")
-        self.log("info", "连接码已复制到剪贴板（含“连接码：”前缀）")
+        bind = self.var_ip.get().strip() or "127.0.0.1"
+        code = self.var_code.get().strip()
+        if self.var_auth.get() and not code:
+            messagebox.showwarning("连接码为空", "请先生成或填写连接码。")
+            return
+        endpoints: list[str] = []
+        if bind == "0.0.0.0":
+            endpoints = [f"{ip}:{port}" for ip in self._local_ipv4_addresses()]
+        if not endpoints:
+            endpoints = [f"{bind}:{port}"]
+        lines = ["连接地址："] + [f"  {item}" for item in endpoints]
+        if self.var_auth.get() and code:
+            lines.append(f"连接码：{code}")
+        else:
+            lines.append("连接码：未启用")
+        text = "\n".join(lines)
+        try:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(text)
+        except tk.TclError as exc:
+            messagebox.showwarning("复制失败", f"无法写入剪贴板：{exc}")
+            return
+        self.log("info", "连接信息已复制到剪贴板（地址 + 连接码）")
+
+    @staticmethod
+    def _local_ipv4_addresses() -> list[str]:
+        addresses: list[str] = []
+        try:
+            for item in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                ip = item[4][0]
+                if ip and not ip.startswith("127.") and ip not in addresses:
+                    addresses.append(ip)
+        except OSError:
+            pass
+        if not addresses:
+            probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                # 不真正发包，只让系统选一条出口网卡，拿到本机局域网地址。
+                probe.connect(("8.8.8.8", 80))
+                ip = probe.getsockname()[0]
+                if ip and not ip.startswith("127."):
+                    addresses.append(ip)
+            except OSError:
+                pass
+            finally:
+                probe.close()
+        return addresses
 
     def _browse_dir(self) -> None:
         path = filedialog.askdirectory(title="选择 SPT 存档目录（...\\user\\profiles）",
@@ -235,6 +290,61 @@ class HostPanel(ttk.Frame):
         if path:
             self.var_server.set(os.path.normpath(path))
             self._sync()
+
+    # ---------------- 启动前预检
+    def _preflight_profile_dir(self, directory: str, *, require_write: bool = True) -> bool:
+        if not require_write:
+            return True
+        probe = ""
+        try:
+            with tempfile.NamedTemporaryFile(
+                prefix=".super-hell-write-", dir=directory, delete=False
+            ) as handle:
+                probe = handle.name
+                handle.write(b"ok")
+            os.remove(probe)
+        except OSError as exc:
+            if probe:
+                try:
+                    os.remove(probe)
+                except OSError:
+                    pass
+            messagebox.showwarning(
+                "存档目录不可写",
+                f"无法在存档目录写入测试文件：\n{directory}\n\n{exc}",
+            )
+            return False
+        try:
+            free = shutil.disk_usage(directory).free
+        except OSError:
+            return True
+        if free < 8 * 1024 * 1024:
+            return messagebox.askyesno(
+                "磁盘空间不足",
+                f"存档目录所在磁盘只剩 {fmt_size(free)}，可能不足以接收存档。\n\n仍要开始接收吗？",
+            )
+        return True
+
+    def _preflight_port(self, port: int, bind: str) -> bool:
+        # Windows 的 SO_REUSEADDR 允许两个监听套接字绑同一端口，直接试绑
+        # 不能可靠发现占用；改为连一下本地端口，能连上说明已有服务在听。
+        target = "127.0.0.1" if bind == "0.0.0.0" else bind
+        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        probe.settimeout(0.3)
+        try:
+            if probe.connect_ex((target, port)) == 0:
+                messagebox.showwarning(
+                    "端口已被占用",
+                    f"{bind}:{port} 已有服务在监听。\n\n"
+                    "请换一个端口，或先关闭占用该端口的程序。",
+                )
+                return False
+        except OSError:
+            # 连接探测失败不代表端口一定可用；真正的 bind 会在启动时兜底。
+            pass
+        finally:
+            probe.close()
+        return True
 
     # ---------------- 监听
     def toggle_receive(self) -> None:
@@ -264,12 +374,16 @@ class HostPanel(ttk.Frame):
             messagebox.showwarning("请先关闭 SPT 服务器",
                                    f"检测到 {hit} 正在运行。\n接收/回传与 FIKA 互斥，请先关闭服务器。")
             return
+        if not self._preflight_profile_dir(directory, require_write=not serve):
+            return
         bind = self.var_ip.get().strip() or "127.0.0.1"
         try:
             import ipaddress
             ipaddress.IPv4Address(bind)
         except ValueError:
             messagebox.showwarning("IP 有误", "请输入有效的 IPv4 地址，例如 127.0.0.1 或 0.0.0.0。")
+            return
+        if not self._preflight_port(port, bind):
             return
         try:
             self.server.start(port, bind)
@@ -318,6 +432,12 @@ class HostPanel(ttk.Frame):
         if not path or not os.path.isfile(path):
             messagebox.showwarning("服务器路径无效", "请先选择 SPT.Server.exe。")
             return
+        try:
+            with open(path, "rb") as handle:
+                handle.read(2)
+        except OSError as exc:
+            messagebox.showwarning("服务器不可读", f"无法读取服务器程序：\n{path}\n\n{exc}")
+            return
         hit = winproc.server_running()
         if hit:
             messagebox.showinfo("服务器已在运行", f"检测到 {hit}，不需要重复启动。")
@@ -326,6 +446,7 @@ class HostPanel(ttk.Frame):
         if self.server.running:
             self.stop_listen()
         self._sync()
+        self._cancel_server_poll()
         try:
             cwd = os.path.dirname(path)
             flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
@@ -334,6 +455,7 @@ class HostPanel(ttk.Frame):
             self._server_proc = None
             messagebox.showerror("启动失败", f"无法启动服务器：{exc}")
             return
+        self._schedule_server_poll()
         self.btn_receive.configure(text="开始接收", state="disabled")
         self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="normal")
@@ -351,6 +473,10 @@ class HostPanel(ttk.Frame):
             ):
                 return
             self._stop_server_process()
+        elif self._server_proc is not None:
+            # 进程已经退出但轮询还没来得及处理：清掉陈旧句柄，避免进入
+            # 回传模式后又被“服务器已退出”状态覆盖。
+            self._stop_server_process()
         hit = winproc.server_running()
         if hit:
             messagebox.showwarning(
@@ -366,9 +492,74 @@ class HostPanel(ttk.Frame):
             self.app.show_banner("已进入散场回传，队友可以拉取存档", "ok")
 
     def _server_running_by_us(self) -> bool:
-        return self._server_proc is not None and self._server_proc.poll() is None
+        proc = self._server_proc
+        if proc is None:
+            return False
+        try:
+            return proc.poll() is None
+        except Exception:
+            return False
+
+    def _cancel_server_poll(self) -> None:
+        job = self._server_poll_job
+        self._server_poll_job = None
+        if job is None:
+            return
+        try:
+            self.root.after_cancel(job)
+        except Exception:
+            pass
+
+    def _schedule_server_poll(self) -> None:
+        self._cancel_server_poll()
+        if not self._alive:
+            return
+        try:
+            self._server_poll_job = self.root.after(1000, self._poll_server)
+        except Exception:
+            self._server_poll_job = None
+
+    def _poll_server(self) -> None:
+        self._server_poll_job = None
+        if not self._alive:
+            return
+        proc = self._server_proc
+        if proc is None:
+            return
+        try:
+            code = proc.poll()
+        except Exception:
+            code = None
+            if self._server_proc is proc:
+                self._server_proc = None
+                self._server_exited("未知")
+            return
+        if code is None:
+            self._schedule_server_poll()
+            return
+        if self._server_proc is not proc:
+            return
+        self._server_proc = None
+        self._server_exited(code)
+
+    def _server_exited(self, code) -> None:
+        """只提示，不自动重启；让用户自己决定重开还是散场。"""
+        if not self._alive:
+            return
+        self.lamp.set("bad")
+        self.lbl_status.configure(
+            text=f"服务器已退出（代码 {code}）· 可重新启动或散场", foreground="#b91c1c")
+        if not self.server.running:
+            self.btn_receive.configure(text="开始接收", state="normal")
+            self.ent_port.configure(state="normal")
+            self.ent_ip.configure(state="normal")
+        self.btn_start_server.configure(state="normal")
+        self.btn_serve.configure(state="normal")
+        self.log("err", f"SPT 服务器已退出（退出码 {code}），未自动重启")
+        self.app.show_banner("服务器已退出；可重新启动，或点「散场」让队友拉取", "warn")
 
     def _stop_server_process(self) -> None:
+        self._cancel_server_poll()
         proc = self._server_proc
         self._server_proc = None
         if proc is None or proc.poll() is not None:
@@ -493,6 +684,7 @@ class HostPanel(ttk.Frame):
 
     def shutdown(self) -> None:
         self._alive = False
+        self._cancel_server_poll()
         self._sync()
         try:
             save_config(self.cfg)

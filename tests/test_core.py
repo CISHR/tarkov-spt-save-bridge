@@ -93,10 +93,18 @@ class TransferTest(unittest.TestCase):
 
     def test_ping_and_wrong_code(self) -> None:
         server = self.start(MODE_RECEIVE)
-        self.assertTrue(ping("127.0.0.1", server.port, CODE).ok)
+        result = ping("127.0.0.1", server.port, CODE)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.data.get("mode"), MODE_RECEIVE)
         bad = ping("127.0.0.1", server.port, "000000")
         self.assertFalse(bad.ok)
         self.assertEqual(bad.code, "AUTH")
+
+    def test_ping_reports_serve_mode(self) -> None:
+        server = self.start(MODE_SERVE)
+        result = ping("127.0.0.1", server.port, CODE)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.data.get("mode"), MODE_SERVE)
 
     def test_upload_creates_file(self) -> None:
         server = self.start(MODE_RECEIVE)

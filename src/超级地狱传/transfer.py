@@ -518,7 +518,7 @@ class TransferServer:
         self.log("info", f"{ip} 连通测试通过")
         send_frame(conn, {
             "ok": True, "code": "OK", "message": "连通正常", "note": note,
-            "v": PROTO_VERSION, "server_version": APP_VERSION,
+            "mode": self.get_mode(), "v": PROTO_VERSION, "server_version": APP_VERSION,
         })
 
     def _handle_upload(self, conn: socket.socket, ip: str, profile_id: str, req: dict) -> None:

@@ -13,7 +13,8 @@ from tkinter import filedialog, messagebox, ttk
 from .. import winproc
 from ..config import Config, save_config
 from ..profiles import ProfileInfo, read_profile, scan_profiles
-from ..transfer import Result, download as transfer_download
+from ..transfer import MODE_RECEIVE, MODE_SERVE, Result
+from ..transfer import download as transfer_download
 from ..transfer import ping as transfer_ping
 from ..transfer import upload as transfer_upload
 from .dialogs import DownloadConfirmDialog, UploadConfirmDialog
@@ -30,6 +31,7 @@ class ClientPanel(ttk.Frame):
         self._alive = True
         self._ping_token = 0
         self._ping_ok = False
+        self._host_mode = ""
         self._profiles: dict[str, ProfileInfo] = {}
         self._busy = False
         self._cancel = threading.Event()
@@ -269,11 +271,18 @@ class ClientPanel(ttk.Frame):
         return self._profiles.get(self.var_profile.get())
 
     # ---------------- 连通
+    def _can_upload(self) -> bool:
+        return self._ping_ok and self._host_mode in ("", MODE_RECEIVE)
+
+    def _can_download(self) -> bool:
+        return self._ping_ok and self._host_mode in ("", MODE_SERVE)
+
     def invalidate_ping(self) -> None:
         if not self._ready:
             return
         self._ping_token += 1
         self._ping_ok = False
+        self._host_mode = ""
         self.btn_upload.configure(state="disabled")
         self.btn_download.configure(state="disabled")
         if not self._busy:
@@ -294,8 +303,15 @@ class ClientPanel(ttk.Frame):
         if not ip:
             messagebox.showwarning("地址为空", "请填写服务器 IP 或域名。")
             return
+        # 每次测试都推进令牌，慢返回的旧结果不能覆盖新结果。
+        self._ping_token += 1
         token = self._ping_token
         code = self._current_code()
+        # 重新测试时先收起旧状态，避免主机已切换模式但按钮仍可点。
+        self._ping_ok = False
+        self._host_mode = ""
+        self.btn_upload.configure(state="disabled")
+        self.btn_download.configure(state="disabled")
         self.btn_test.configure(state="disabled")
         self.lamp.set("wait")
         self.lbl_status.configure(text="正在测试连通…", foreground="#b45309")
@@ -312,17 +328,33 @@ class ClientPanel(ttk.Frame):
             return
         self.btn_test.configure(state="normal")
         if result.ok:
+            mode = str(result.data.get("mode") or "")
+            if mode not in (MODE_RECEIVE, MODE_SERVE):
+                mode = ""
+            self._host_mode = mode
             self._ping_ok = True
-            self.btn_upload.configure(state="normal")
-            self.btn_download.configure(state="normal")
+            self.btn_upload.configure(state="normal" if self._can_upload() else "disabled")
+            self.btn_download.configure(state="normal" if self._can_download() else "disabled")
             self.lamp.set("ok")
-            note = result.data.get("note") or ""
-            self.lbl_status.configure(text="连通正常" + (" · " + note if note else ""),
-                                      foreground="#15803d")
-            self.log("ok", "连通正常" + ("；" + note if note else ""))
-            self.app.show_banner("连通正常，可以上传或拉取", "ok")
+            note = str(result.data.get("note") or "")
+            suffix = f" · {note}" if note else ""
+            if mode == MODE_RECEIVE:
+                self.lbl_status.configure(
+                    text="连通正常 · 主机正在收档，可以上传" + suffix, foreground="#15803d")
+                self.log("ok", "连通正常；主机正在收档，可以上传" + (f"；{note}" if note else ""))
+                self.app.show_banner("连通正常：主机正在收档，可以上传", "ok")
+            elif mode == MODE_SERVE:
+                self.lbl_status.configure(
+                    text="连通正常 · 主机已散场，可以拉取" + suffix, foreground="#15803d")
+                self.log("ok", "连通正常；主机已散场，可以拉取" + (f"；{note}" if note else ""))
+                self.app.show_banner("连通正常：主机已散场，可以拉取", "ok")
+            else:
+                self.lbl_status.configure(text="连通正常" + suffix, foreground="#15803d")
+                self.log("ok", "连通正常" + (f"；{note}" if note else ""))
+                self.app.show_banner("连通正常，可以上传或拉取", "ok")
         else:
             self._ping_ok = False
+            self._host_mode = ""
             self.btn_upload.configure(state="disabled")
             self.btn_download.configure(state="disabled")
             self.lamp.set("bad")
@@ -496,8 +528,10 @@ class ClientPanel(ttk.Frame):
         self._busy = busy
         state = "disabled" if busy else "normal"
         self.btn_test.configure(state=state)
-        self.btn_upload.configure(state=state if self._ping_ok else "disabled")
-        self.btn_download.configure(state=state if self._ping_ok else "disabled")
+        self.btn_upload.configure(
+            state="normal" if not busy and self._can_upload() else "disabled")
+        self.btn_download.configure(
+            state="normal" if not busy and self._can_download() else "disabled")
         self.btn_cancel.configure(state="normal" if busy else "disabled")
         if busy:
             self.progress.pack(side="right")
