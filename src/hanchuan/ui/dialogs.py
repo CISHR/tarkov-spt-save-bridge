@@ -3,9 +3,7 @@
 
 from __future__ import annotations
 
-import ctypes
 import os
-import sys
 import tkinter as tk
 from tkinter import ttk
 
@@ -57,15 +55,8 @@ class _BaseDialog(tk.Toplevel):
 class WelcomeDialog(_BaseDialog):
     """启动欢迎页：每次打开都重新选择开服端 / 客户端。"""
 
-    BG = "#0b1220"
-    TEXT = "#f8fafc"
-    MUTED = "#94a3b8"
-    AMBER = "#f59e0b"
-    CYAN = "#22d3ee"
-
     def __init__(self, root: tk.Tk):
-        super().__init__(root, "欢迎使用超级地狱传", 760, 500, transient=False)
-        self.configure(bg=self.BG)
+        super().__init__(root, "选择角色 · 超级地狱传", 720, 430, transient=False)
         self._logo_ref = None
         self._build()
         if self._logo_ref is not None:
@@ -76,104 +67,73 @@ class WelcomeDialog(_BaseDialog):
         self.bind("<Escape>", lambda _e: self._cancel())
 
     def _build(self) -> None:
-        stripe = tk.Frame(self, bg=self.AMBER, height=4)
-        stripe.pack(fill="x")
-        stripe.pack_propagate(False)
-
-        outer = tk.Frame(self, bg=self.BG, padx=32, pady=22)
-        outer.pack(fill="both", expand=True)
-
-        head = tk.Frame(outer, bg=self.BG)
-        head.pack(fill="x")
-        self._build_logo(head)
-
-        brand = tk.Frame(head, bg=self.BG)
+        header = ttk.Frame(self, padding=(16, 14, 16, 0))
+        header.pack(fill="x")
+        left = ttk.Frame(header)
+        left.pack(side="left", fill="x", expand=True)
+        self._build_logo(left)
+        brand = ttk.Frame(left)
         brand.pack(side="left")
-        tk.Label(brand, text="超级地狱传", bg=self.BG, fg=self.TEXT,
-                 font=("Microsoft YaHei UI", 22, "bold")).pack(anchor="w")
-        tk.Label(brand, text=f"SPT 存档摆渡 · v{APP_VERSION}", bg=self.BG, fg=self.MUTED,
-                 font=("Microsoft YaHei UI", 10)).pack(anchor="w", pady=(2, 0))
+        ttk.Label(brand, text="超级地狱传",
+                  font=("Microsoft YaHei UI", 18, "bold")).pack(anchor="w")
+        ttk.Label(brand, text="SPT 存档摆渡", foreground="#9ca3af").pack(anchor="w", pady=(2, 0))
+        ttk.Label(header, text=f"v{APP_VERSION}", foreground="#9ca3af").pack(
+            side="right", padx=(0, 2), anchor="n")
 
-        tk.Label(outer, text="欢迎使用", bg=self.BG, fg=self.AMBER,
-                 font=("Microsoft YaHei UI", 10, "bold")).pack(anchor="w", pady=(22, 0))
-        tk.Label(outer, text="这台电脑这次做什么？", bg=self.BG, fg=self.TEXT,
-                 font=("Microsoft YaHei UI", 18, "bold")).pack(anchor="w", pady=(2, 0))
-        tk.Label(outer, text="开服端负责整场服务器；客户端加入朋友的服务器。每次启动都可以重新选择。",
-                 bg=self.BG, fg=self.MUTED, font=("Microsoft YaHei UI", 10)).pack(anchor="w", pady=(4, 0))
+        banner = tk.Label(self,
+                          text="选择这次的角色：开服端负责整场服务器，客户端加入朋友的服务器。",
+                          height=2, bg="#f3f4f6", fg="#6b7280",
+                          font=("Microsoft YaHei UI", 10, "bold"))
+        banner.pack(fill="x", padx=16, pady=(10, 0))
 
-        cards = tk.Frame(outer, bg=self.BG)
-        cards.pack(fill="both", expand=True, pady=(18, 0))
-        self._make_card(cards, "host", "开服端", "HOST", "在这台电脑开服",
+        body = ttk.Frame(self, padding=(16, 2, 16, 16))
+        body.pack(fill="both", expand=True)
+        cards = ttk.Frame(body)
+        cards.pack(fill="both", expand=True, pady=(10, 0))
+        self._make_card(cards, "host", "开服端", "在这台电脑开服",
                         "收队友存档、启动服务器，散场后回传",
                         ("收齐队友存档", "启动 SPT 服务器", "散场后回传存档"),
-                        self.AMBER, "#111c2e", "进入开服端").pack(
-            side="left", fill="both", expand=True, padx=(0, 8))
-        self._make_card(cards, "client", "客户端", "CLIENT", "加入朋友的服务器",
+                        "进入开服端").pack(
+            side="left", fill="both", expand=True, padx=(0, 6))
+        self._make_card(cards, "client", "客户端", "加入朋友的服务器",
                         "开局上传存档，散场后把新档拉回来",
                         ("开局前上传", "散场后拉取", "覆盖前自动备份"),
-                        self.CYAN, "#0d1b23", "进入客户端").pack(
-            side="left", fill="both", expand=True, padx=(8, 0))
+                        "进入客户端").pack(
+            side="left", fill="both", expand=True, padx=(6, 0))
 
-    def _build_logo(self, parent: tk.Frame) -> None:
+    def _build_logo(self, parent: ttk.Frame) -> None:
         path = resource_path(os.path.join("assets", "icons", "超级地狱传-64.png"))
         if os.path.isfile(path):
             try:
                 image = tk.PhotoImage(file=path)
                 self._logo_ref = image
-                tk.Label(parent, image=image, bg=self.BG).pack(side="left", padx=(0, 14))
+                ttk.Label(parent, image=image).pack(side="left", padx=(0, 12))
                 return
             except tk.TclError:
                 pass
-        badge = tk.Canvas(parent, width=58, height=58, bg=self.BG, highlightthickness=0)
-        badge.create_rectangle(2, 2, 56, 56, fill="#111827", outline=self.AMBER)
-        badge.create_text(29, 29, text="存", fill=self.AMBER,
-                          font=("Microsoft YaHei UI", 20, "bold"))
-        badge.pack(side="left", padx=(0, 14))
+        ttk.Label(parent, text="存", font=("Microsoft YaHei UI", 20, "bold"),
+                  foreground="#374151").pack(side="left", padx=(4, 18))
 
-    def _make_card(self, parent: tk.Frame, role: str, title: str, badge_text: str,
+    def _make_card(self, parent: ttk.Frame, role: str, title: str,
                    lead: str, detail: str, features: tuple[str, ...],
-                   accent: str, bg: str, button_text: str) -> tk.Frame:
-        card = tk.Frame(parent, bg=bg, highlightbackground="#26364a",
-                        highlightthickness=1, cursor="hand2")
-        stripe = tk.Frame(card, bg=accent, height=3)
-        stripe.pack(fill="x")
-        stripe.pack_propagate(False)
-        body = tk.Frame(card, bg=bg, padx=18, pady=12)
-        body.pack(fill="both", expand=True)
-
-        top = tk.Frame(body, bg=bg)
-        top.pack(fill="x")
-        title_label = tk.Label(top, text=title, bg=bg, fg=accent,
-                               font=("Microsoft YaHei UI", 17, "bold"))
-        title_label.pack(side="left")
-        badge = tk.Label(top, text=badge_text, bg="#1e293b", fg=accent,
-                         font=("Consolas", 8, "bold"), padx=7, pady=2)
-        badge.pack(side="right")
-
-        lead_label = tk.Label(body, text=lead, bg=bg, fg=self.TEXT,
-                              font=("Microsoft YaHei UI", 11, "bold"))
-        lead_label.pack(anchor="w", pady=(12, 2))
-        detail_label = tk.Label(body, text=detail, bg=bg, fg=self.MUTED,
-                                font=("Microsoft YaHei UI", 9), justify="left",
-                                wraplength=290)
-        detail_label.pack(anchor="w")
-
-        line = tk.Frame(body, bg="#243447", height=1)
-        line.pack(fill="x", pady=(12, 9))
+                   button_text: str) -> ttk.LabelFrame:
+        card = ttk.LabelFrame(parent, text=f" {title} ", padding=14, cursor="hand2")
+        lead_label = ttk.Label(card, text=lead, font=("Microsoft YaHei UI", 12, "bold"))
+        lead_label.pack(anchor="w")
+        detail_label = ttk.Label(card, text=detail, foreground="#6b7280",
+                                 justify="left", wraplength=270)
+        detail_label.pack(anchor="w", pady=(4, 0))
+        ttk.Separator(card, orient="horizontal").pack(fill="x", pady=(10, 8))
         feature_text = "\n".join(f"·  {item}" for item in features)
-        feature_label = tk.Label(body, text=feature_text, bg=bg, fg="#cbd5e1",
-                                 font=("Microsoft YaHei UI", 9), justify="left")
+        feature_label = ttk.Label(card, text=feature_text, foreground="#374151",
+                                  justify="left")
         feature_label.pack(anchor="w")
+        ttk.Frame(card).pack(fill="both", expand=True)
+        button = ttk.Button(card, text=button_text, width=16,
+                            command=lambda: self._choose(role))
+        button.pack(anchor="w", pady=(12, 0))
 
-        button = tk.Button(body, text=button_text, command=lambda: self._choose(role),
-                           bg=accent, fg="#08111f", activebackground=accent,
-                           activeforeground="#08111f", relief="flat", bd=0,
-                           padx=16, pady=7, cursor="hand2",
-                           font=("Microsoft YaHei UI", 9, "bold"))
-        button.pack(anchor="w", pady=(14, 0))
-
-        for widget in (card, stripe, body, top, title_label, badge, lead_label,
-                       detail_label, line, feature_label):
+        for widget in (card, lead_label, detail_label, feature_label):
             widget.bind("<Button-1>", lambda _e, value=role: self._choose(value))
         return card
 
@@ -182,22 +142,6 @@ class WelcomeDialog(_BaseDialog):
         x = max(0, (self.winfo_screenwidth() - self._width) // 2)
         y = max(0, (self.winfo_screenheight() - self._height) // 2 - 24)
         self.geometry(f"{self._width}x{self._height}+{x}+{y}")
-
-    def _on_shown(self) -> None:
-        self._apply_dark_titlebar()
-
-    def _apply_dark_titlebar(self) -> None:
-        if sys.platform != "win32":
-            return
-        try:
-            hwnd = ctypes.windll.user32.GetParent(self.winfo_id())
-            enabled = ctypes.c_int(1)
-            for attribute in (20, 19):
-                if ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                        hwnd, attribute, ctypes.byref(enabled), ctypes.sizeof(enabled)) == 0:
-                    return
-        except Exception:
-            pass
 
     def _choose(self, role: str) -> None:
         self.result = role
