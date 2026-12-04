@@ -26,7 +26,9 @@ class HostPanel(ttk.Frame):
         self._q: queue.Queue = queue.Queue()
         self._alive = True
         self._auto_started = False
+        self._server_proc: subprocess.Popen | None = None
         self._team: dict[str, dict] = {}
+        self.var_mode = tk.StringVar(value=MODE_RECEIVE)
 
         self.server = TransferServer(
             get_profile_dir=lambda: self.var_dir.get().strip(),
@@ -92,15 +94,6 @@ class HostPanel(ttk.Frame):
         ttk.Checkbutton(row3, text="启用连接码", variable=self.var_auth,
                         command=self._toggle_auth).pack(side="left", padx=(12, 0))
 
-        row4 = ttk.Frame(box)
-        row4.pack(fill="x", pady=(10, 0))
-        ttk.Label(row4, text="当前模式").pack(side="left")
-        self.var_mode = tk.StringVar(value=MODE_RECEIVE)
-        ttk.Radiobutton(row4, text="收档（开局）", value=MODE_RECEIVE,
-                        variable=self.var_mode, command=self._mode_changed).pack(side="left", padx=(10, 6))
-        ttk.Radiobutton(row4, text="回传（散场）", value=MODE_SERVE,
-                        variable=self.var_mode, command=self._mode_changed).pack(side="left")
-
         # 控制
         box2 = ttk.LabelFrame(outer, text=" 运行状态 ", padding=10)
         box2.pack(fill="x", pady=(10, 0))
@@ -133,7 +126,7 @@ class HostPanel(ttk.Frame):
         self.tree.pack(fill="x", pady=(4, 0))
 
         # 服务器
-        box4 = ttk.LabelFrame(outer, text=" 启动服务器 ", padding=10)
+        box4 = ttk.LabelFrame(outer, text=" 开局 / 散场 ", padding=10)
         box4.pack(fill="x", pady=(10, 0))
         row6 = ttk.Frame(box4)
         row6.pack(fill="x")
@@ -152,7 +145,12 @@ class HostPanel(ttk.Frame):
         ttk.Checkbutton(row7, text="每次回传需确认", variable=self.var_confirm).pack(side="left")
         self.var_auto = tk.BooleanVar(value=False)
         ttk.Checkbutton(row7, text="收齐后自动启动服务器", variable=self.var_auto).pack(side="left", padx=(14, 0))
-        ttk.Button(row7, text="启动服务器", width=13, command=self.start_server).pack(side="right")
+        actions = ttk.Frame(row7)
+        actions.pack(side="right")
+        self.btn_start_server = ttk.Button(actions, text="启动服务器", width=13, command=self.start_server)
+        self.btn_start_server.pack(side="left")
+        self.btn_serve = ttk.Button(actions, text="散场", width=8, command=self.serve, state="disabled")
+        self.btn_serve.pack(side="left", padx=(8, 0))
 
         # 日志
         ttk.Label(outer, text="日志").pack(anchor="w", pady=(10, 4))
@@ -182,7 +180,7 @@ class HostPanel(ttk.Frame):
         self.var_auto.set(cfg.auto_start_server)
         self._toggle_show()
         self._toggle_auth()
-        self._mode_changed()
+        self.var_mode.set(MODE_RECEIVE)
 
     def _sync(self) -> None:
         cfg = self.cfg
@@ -246,17 +244,11 @@ class HostPanel(ttk.Frame):
             self.var_server.set(os.path.normpath(path))
             self._sync()
 
-    def _mode_changed(self) -> None:
-        mode = self.var_mode.get()
-        if hasattr(self, "lbl_status") and self.server.running:
-            self.lbl_status.configure(text=f"监听中 · {self.server.port} · {'收档' if mode == MODE_RECEIVE else '回传'}")
-        self._sync()
-
     def _current_code(self) -> str:
         return self.var_code.get().strip() if self.var_auth.get() else ""
 
     # ---------------- 监听
-    def start_listen(self) -> None:
+    def start_listen(self, *, serve: bool = False) -> None:
         if self.server.running:
             return
         self._sync()
@@ -292,6 +284,12 @@ class HostPanel(ttk.Frame):
         mode = "收档" if self.var_mode.get() == MODE_RECEIVE else "回传"
         self.lbl_status.configure(text=f"监听中 · {bind}:{port} · {mode}", foreground="#15803d")
         self.log("ok", f"开始监听 {bind}:{port}（{mode}模式）")
+        if serve:
+            self.btn_start_server.configure(state="disabled")
+            self.btn_serve.configure(state="disabled")
+        else:
+            self.btn_start_server.configure(state="normal")
+            self.btn_serve.configure(state="disabled")
         try:
             save_config(self.cfg)
         except Exception:
@@ -302,8 +300,11 @@ class HostPanel(ttk.Frame):
             return
         port = self.server.port
         self.server.stop()
+        self.var_mode.set(MODE_RECEIVE)
         self.btn_start.configure(state="normal")
         self.btn_stop.configure(state="disabled")
+        self.btn_start_server.configure(state="normal")
+        self.btn_serve.configure(state="disabled")
         self.ent_port.configure(state="normal")
         self.cmb_bind.configure(state="readonly")
         self.lamp.set("off")
@@ -319,18 +320,74 @@ class HostPanel(ttk.Frame):
         if hit:
             messagebox.showinfo("服务器已在运行", f"检测到 {hit}，不需要重复启动。")
             return
+        self.var_mode.set(MODE_RECEIVE)
         if self.server.running:
             self.stop_listen()
         try:
             cwd = os.path.dirname(path)
             flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-            subprocess.Popen([path], cwd=cwd, creationflags=flags)
+            self._server_proc = subprocess.Popen([path], cwd=cwd, creationflags=flags)
         except Exception as exc:
+            self._server_proc = None
             messagebox.showerror("启动失败", f"无法启动服务器：{exc}")
             return
+        self._auto_started = False
+        self.btn_start.configure(state="disabled")
+        self.btn_stop.configure(state="disabled")
+        self.btn_start_server.configure(state="disabled")
+        self.btn_serve.configure(state="normal")
         self.log("ok", f"已启动服务器：{path}")
         self.lamp.set("ok")
-        self.lbl_status.configure(text="服务器已启动", foreground="#15803d")
+        self.lbl_status.configure(text="服务器已启动 · 打完后点「散场」", foreground="#15803d")
+        self.app.show_banner("服务器已启动；打完后点「散场」，队友即可拉取存档", "ok")
+
+    def serve(self) -> None:
+        if self._server_running_by_us():
+            if not messagebox.askyesno(
+                "确认散场",
+                "将关闭本程序启动的 SPT 服务器，并切换到回传模式。\n"
+                "请确认队友已经退出游戏。\n\n确定散场？",
+            ):
+                return
+            self._stop_server_process()
+        hit = winproc.server_running()
+        if hit:
+            messagebox.showwarning(
+                "服务器还在运行",
+                f"检测到 {hit} 仍在运行。\n请先手动完全关闭服务器，再点「散场」。",
+            )
+            return
+        if self.server.running:
+            self.stop_listen()
+        self.var_mode.set(MODE_SERVE)
+        self._auto_started = False
+        self.start_listen(serve=True)
+
+    def _server_running_by_us(self) -> bool:
+        return self._server_proc is not None and self._server_proc.poll() is None
+
+    def _stop_server_process(self) -> None:
+        proc = self._server_proc
+        self._server_proc = None
+        if proc is None or proc.poll() is not None:
+            return
+        try:
+            if os.name == "nt":
+                subprocess.run(
+                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            else:
+                proc.terminate()
+                proc.wait(timeout=8)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
 
     # ---------------- 线程 → UI
     def _log_threadsafe(self, level: str, text: str) -> None:
