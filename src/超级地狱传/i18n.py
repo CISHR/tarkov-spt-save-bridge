@@ -393,15 +393,12 @@ EN.update({
     "存档目录所在磁盘只剩 ": "Only ",
     "，可能不足以接收存档。\n\n仍要开始接收吗？":
         " remains on the save folder's disk; this may not be enough.\n\nStart receiving anyway?",
-    "端口已被占用": "Port in use",
     " 正在运行。\n接收/回传与 FIKA 互斥，请先关闭服务器。":
         " is running.\nReceiving/return is mutually exclusive with FIKA; close the server first.",
     "IP 有误": "Invalid IP",
     "请输入有效的 IPv4 地址，例如 127.0.0.1 或 0.0.0.0。":
         "Enter a valid IPv4 address, such as 127.0.0.1 or 0.0.0.0.",
     "，不需要重复启动。": ", so no restart is needed.",
-    " 已有服务在监听。\n\n请换一个端口，或先关闭占用该端口的程序。":
-        " already has a listener.\n\nUse another port, or close the app using it.",
     " 无法监听：": " could not listen: ",
     "\n\n常见原因：端口被占用，或隧道映射冲突。":
         "\n\nCommon causes: the port is in use, or a tunnel mapping conflict.",

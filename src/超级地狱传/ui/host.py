@@ -328,27 +328,6 @@ class HostPanel(ttk.Frame):
             )
         return True
 
-    def _preflight_port(self, port: int, bind: str) -> bool:
-        # Windows 的 SO_REUSEADDR 允许两个监听套接字绑同一端口，直接试绑
-        # 不能可靠发现占用；改为连一下本地端口，能连上说明已有服务在听。
-        target = "127.0.0.1" if bind == "0.0.0.0" else bind
-        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        probe.settimeout(0.3)
-        try:
-            if probe.connect_ex((target, port)) == 0:
-                messagebox.showwarning(
-                    "端口已被占用",
-                    f"{bind}:{port} 已有服务在监听。\n\n"
-                    "请换一个端口，或先关闭占用该端口的程序。",
-                )
-                return False
-        except OSError:
-            # 连接探测失败不代表端口一定可用；真正的 bind 会在启动时兜底。
-            pass
-        finally:
-            probe.close()
-        return True
-
     # ---------------- 监听
     def toggle_receive(self) -> None:
         if self.server.running:
@@ -386,8 +365,8 @@ class HostPanel(ttk.Frame):
         except ValueError:
             messagebox.showwarning("IP 有误", "请输入有效的 IPv4 地址，例如 127.0.0.1 或 0.0.0.0。")
             return
-        if not self._preflight_port(port, bind):
-            return
+        # 端口映射工具（如樱花）本身就会监听/连接本地端口，
+        # 不能仅凭“本地端口能连上”判断冲突，直接交给 bind 兜底。
         try:
             self.server.start(port, bind)
         except Exception as exc:
