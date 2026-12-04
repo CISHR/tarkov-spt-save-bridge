@@ -7,22 +7,24 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from ..config import ROLE_CLIENT, ROLE_HOST, ensure_host_code, load_config, save_config
+from ..i18n import install_messagebox_translation, tr
 from ..protocol import APP_VERSION
 from .client import ClientPanel
 from .dialogs import WelcomeDialog
 from .host import HostPanel
-from .widgets import ScrollFrame, apply_icon
+from .widgets import ScrollFrame, apply_icon, localize_tree
 
 
 class App:
     def __init__(self, root: tk.Tk, show_welcome: bool = True):
+        install_messagebox_translation()
         self.root = root
         self.cfg = load_config()
         self.panel = None
         self._banner_after = None
 
         apply_icon(root)
-        root.title(f"超级地狱传 · SPT 存档摆渡 v{APP_VERSION}")
+        root.title(tr(f"超级地狱传 · SPT 存档摆渡 v{APP_VERSION}"))
         root.withdraw()
         screen_w = root.winfo_screenwidth()
         screen_h = root.winfo_screenheight()
@@ -54,6 +56,7 @@ class App:
 
         self._build()
         self._mount_panel()
+        localize_tree(self.root)
         self._fit_window_height()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.deiconify()
@@ -109,7 +112,7 @@ class App:
             "bad": ("#dc2626", "#ffffff"),
         }
         bg, fg = colors.get(level, colors["idle"])
-        self.banner.configure(text=text, bg=bg, fg=fg)
+        self.banner.configure(text=tr(text), bg=bg, fg=fg)
         if self._banner_after:
             try:
                 self.root.after_cancel(self._banner_after)

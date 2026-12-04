@@ -8,8 +8,10 @@ import os
 import sys
 from dataclasses import dataclass
 
+from .i18n import BUILD_LANG
+
 CONFIG_FILE = "config.ini"
-APP_DIR_NAME = "超级地狱传"
+APP_DIR_NAME = "超级地狱传" if BUILD_LANG == "zh" else "Super Hell Save Bridge"
 DEFAULT_PORT = "64542"
 DEFAULT_BIND = "127.0.0.1"
 

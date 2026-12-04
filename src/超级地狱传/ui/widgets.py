@@ -35,6 +35,57 @@ def apply_icon(root: tk.Tk) -> None:
             continue
 
 
+def localize_tree(widget) -> None:
+    """英文构建时翻译已经创建好的静态控件文字。
+
+    动态状态文字仍由各面板在 configure 时调用 tr()；这里只处理
+    标签、按钮、标题、表头这类构建期固定的文字。
+    """
+    from ..i18n import BUILD_LANG, tr_exact as tr
+
+    if BUILD_LANG != "en":
+        return
+
+    def walk(node) -> None:
+        if isinstance(node, (tk.Tk, tk.Toplevel)):
+            try:
+                title = node.title()
+                if title:
+                    node.title(tr(title))
+            except Exception:
+                pass
+        try:
+            text = node.cget("text")
+            if isinstance(text, str) and text:
+                translated = tr(text)
+                if translated != text:
+                    node.configure(text=translated)
+        except Exception:
+            pass
+        if isinstance(node, ttk.Treeview):
+            try:
+                columns = ("#0",) + tuple(node["columns"])
+            except Exception:
+                columns = ("#0",)
+            for column in columns:
+                try:
+                    text = node.heading(column, "text")
+                    if isinstance(text, str) and text:
+                        translated = tr(text)
+                        if translated != text:
+                            node.heading(column, text=translated)
+                except Exception:
+                    pass
+        try:
+            children = node.winfo_children()
+        except Exception:
+            children = []
+        for child in children:
+            walk(child)
+
+    walk(widget)
+
+
 def fmt_size(num: int) -> str:
     if num < 1024:
         return f"{num} B"

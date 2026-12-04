@@ -15,9 +15,10 @@ from tkinter import filedialog, messagebox, ttk
 
 from .. import winproc
 from ..config import Config, ensure_host_code, save_config
+from ..i18n import tr
 from ..profiles import read_profile
 from ..transfer import MODE_RECEIVE, MODE_SERVE, TransferServer
-from .widgets import Lamp, ToggleSwitch, fmt_size, open_folder
+from .widgets import Lamp, ToggleSwitch, fmt_size, localize_tree, open_folder
 
 
 class HostPanel(ttk.Frame):
@@ -47,6 +48,7 @@ class HostPanel(ttk.Frame):
 
         self._build()
         self._load()
+        localize_tree(self)
         self.root.after(80, self._drain)
 
     # ---------------- UI
@@ -157,6 +159,7 @@ class HostPanel(ttk.Frame):
         self.txt.pack(fill="both", expand=True)
         for tag, color in (("info", "#d1d5db"), ("ok", "#86efac"), ("warn", "#fbbf24"), ("err", "#fca5a5")):
             self.txt.tag_configure(tag, foreground=color)
+        localize_tree(self)
 
     # ---------------- 配置
     def _snapshot_server_state(self) -> None:
@@ -236,11 +239,11 @@ class HostPanel(ttk.Frame):
             endpoints = [f"{ip}:{port}" for ip in self._local_ipv4_addresses()]
         if not endpoints:
             endpoints = [f"{bind}:{port}"]
-        lines = ["连接地址："] + [f"  {item}" for item in endpoints]
+        lines = [tr("连接地址：")] + [f"  {item}" for item in endpoints]
         if self.var_auth.get() and code:
-            lines.append(f"连接码：{code}")
+            lines.append(f"{tr('连接码：')}{code}")
         else:
-            lines.append("连接码：未启用")
+            lines.append(tr("连接码：未启用"))
         text = "\n".join(lines)
         try:
             self.root.clipboard_clear()
@@ -275,7 +278,7 @@ class HostPanel(ttk.Frame):
         return addresses
 
     def _browse_dir(self) -> None:
-        path = filedialog.askdirectory(title="选择 SPT 存档目录（...\\user\\profiles）",
+        path = filedialog.askdirectory(title=tr("选择 SPT 存档目录（...\\user\\profiles）"),
                                        initialdir=self.var_dir.get().strip().strip('"') or None)
         if path:
             self.var_dir.set(os.path.normpath(path))
@@ -285,8 +288,8 @@ class HostPanel(ttk.Frame):
         open_folder(self.var_dir.get().strip().strip('"'))
 
     def _browse_server(self) -> None:
-        path = filedialog.askopenfilename(title="选择 SPT.Server.exe",
-                                          filetypes=[("可执行文件", "*.exe"), ("所有文件", "*.*")])
+        path = filedialog.askopenfilename(title=tr("选择 SPT.Server.exe"),
+                                          filetypes=[(tr("可执行文件"), "*.exe"), (tr("所有文件"), "*.*")])
         if path:
             self.var_server.set(os.path.normpath(path))
             self._sync()
@@ -389,15 +392,15 @@ class HostPanel(ttk.Frame):
             self.server.start(port, bind)
         except Exception as exc:
             self.lamp.set("bad")
-            self.lbl_status.configure(text=f"监听失败：{exc}", foreground="#b91c1c")
+            self.lbl_status.configure(text=tr(f"监听失败：{exc}"), foreground="#b91c1c")
             messagebox.showerror("监听失败", f"端口 {port} 无法监听：{exc}\n\n常见原因：端口被占用，或隧道映射冲突。")
             return
-        self.btn_receive.configure(text="停止接收" if not serve else "停止回传", state="normal")
+        self.btn_receive.configure(text=tr("停止接收") if not serve else tr("停止回传"), state="normal")
         self.ent_port.configure(state="disabled")
         self.ent_ip.configure(state="disabled")
         self.lamp.set("ok")
-        mode = "收档" if self._mode == MODE_RECEIVE else "回传"
-        self.lbl_status.configure(text=f"{'回传中' if serve else '接收中'} · {bind}:{port} · {mode}", foreground="#15803d")
+        mode = tr("收档") if self._mode == MODE_RECEIVE else tr("回传")
+        self.lbl_status.configure(text=tr(f"{'回传中' if serve else '接收中'} · {bind}:{port} · {mode}"), foreground="#15803d")
         if serve:
             self.btn_start_server.configure(state="disabled")
             self.btn_serve.configure(state="disabled")
@@ -418,13 +421,13 @@ class HostPanel(ttk.Frame):
         self.server.stop()
         self._mode = MODE_RECEIVE
         self._snapshot_server_state()
-        self.btn_receive.configure(text="开始接收", state="normal")
+        self.btn_receive.configure(text=tr("开始接收"), state="normal")
         self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="disabled")
         self.ent_port.configure(state="normal")
         self.ent_ip.configure(state="normal")
         self.lamp.set("off")
-        self.lbl_status.configure(text="已停止回传" if was_serve else "已停止接收", foreground="#6b7280")
+        self.lbl_status.configure(text=tr("已停止回传") if was_serve else tr("已停止接收"), foreground="#6b7280")
         self.log("info", f"停止{'回传' if was_serve else '接收'} {port}")
 
     def start_server(self) -> None:
@@ -456,12 +459,12 @@ class HostPanel(ttk.Frame):
             messagebox.showerror("启动失败", f"无法启动服务器：{exc}")
             return
         self._schedule_server_poll()
-        self.btn_receive.configure(text="开始接收", state="disabled")
+        self.btn_receive.configure(text=tr("开始接收"), state="disabled")
         self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="normal")
         self.log("ok", f"已启动服务器：{path}")
         self.lamp.set("ok")
-        self.lbl_status.configure(text="服务器已启动 · 打完后点「散场」", foreground="#15803d")
+        self.lbl_status.configure(text=tr("服务器已启动 · 打完后点「散场」"), foreground="#15803d")
         self.app.show_banner("服务器已启动；打完后点「散场」，队友即可拉取存档", "ok")
 
     def serve(self) -> None:
@@ -548,9 +551,9 @@ class HostPanel(ttk.Frame):
             return
         self.lamp.set("bad")
         self.lbl_status.configure(
-            text=f"服务器已退出（代码 {code}）· 可重新启动或散场", foreground="#b91c1c")
+            text=tr(f"服务器已退出（代码 {code}）· 可重新启动或散场"), foreground="#b91c1c")
         if not self.server.running:
-            self.btn_receive.configure(text="开始接收", state="normal")
+            self.btn_receive.configure(text=tr("开始接收"), state="normal")
             self.ent_port.configure(state="normal")
             self.ent_ip.configure(state="normal")
         self.btn_start_server.configure(state="normal")
@@ -615,7 +618,7 @@ class HostPanel(ttk.Frame):
         import datetime
         stamp = datetime.datetime.now().strftime("%H:%M:%S")
         self.txt.configure(state="normal")
-        self.txt.insert("end", f"[{stamp}] {text}\n", level)
+        self.txt.insert("end", f"[{stamp}] {tr(text)}\n", level)
         lines = int(self.txt.index("end-1c").split(".")[0])
         if lines > 800:
             self.txt.delete("1.0", f"{lines - 680}.0")
@@ -628,7 +631,7 @@ class HostPanel(ttk.Frame):
             return
         row = self._team.get(pid)
         nick = self._nickname(pid)
-        values = (nick, "已回传" if event.get("kind") == "download" else "已上传",
+        values = (nick, tr("已回传") if event.get("kind") == "download" else tr("已上传"),
                   str(event.get("time") or "")[-8:])
         if row:
             self.tree.item(row, values=values)
@@ -637,8 +640,8 @@ class HostPanel(ttk.Frame):
             self._team[pid] = row
         if event.get("kind") == "upload":
             count = sum(1 for iid in self._team.values()
-                        if self.tree.item(iid, "values")[1] == "已上传")
-            self.lbl_team.configure(text=f"已收 {count} 份")
+                        if self.tree.item(iid, "values")[1] == tr("已上传"))
+            self.lbl_team.configure(text=tr(f"已收 {count} 份"))
             self.app.show_banner(f"已接收 {nick}，等待其他队友或启动服务器", "ok")
         else:
             self.app.show_banner(f"已回传 {nick}，可以关闭程序", "ok")
@@ -669,9 +672,9 @@ class HostPanel(ttk.Frame):
                               result: dict[str, bool]) -> None:
         try:
             result["ok"] = messagebox.askyesno(
-                "回传请求",
-                f"{info.get('ip')} 请求拉取玩家 {info.get('profile_id')} 的存档\n"
-                f"大小：{fmt_size(int(info.get('size') or 0))}\n\n是否允许？",
+                tr("回传请求"),
+                tr(f"{info.get('ip')} 请求拉取玩家 {info.get('profile_id')} 的存档\n"
+                   f"大小：{fmt_size(int(info.get('size') or 0))}\n\n是否允许？"),
             )
         except Exception:
             result["ok"] = False

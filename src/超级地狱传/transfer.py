@@ -12,6 +12,7 @@ from datetime import datetime
 from typing import Callable
 
 from . import profiles, winproc
+from .i18n import tr
 from .protocol import (
     APP_VERSION,
     MAX_BODY,
@@ -49,12 +50,12 @@ class TransferError(Exception):
 
 def _net_error(exc: Exception) -> TransferError:
     if isinstance(exc, (socket.timeout, TimeoutError)):
-        return TransferError("TIMEOUT", "连接超时：对面没开监听、隧道没通，或 IP/端口不对")
+        return TransferError("TIMEOUT", tr("连接超时：对面没开监听、隧道没通，或 IP/端口不对"))
     if isinstance(exc, ConnectionRefusedError):
-        return TransferError("REFUSED", "连接被拒绝：对面程序未启动，或端口不对")
+        return TransferError("REFUSED", tr("连接被拒绝：对面程序未启动，或端口不对"))
     if isinstance(exc, socket.gaierror):
-        return TransferError("DNS", "地址解析失败，请检查 IP / 域名")
-    return TransferError("NETWORK", f"网络错误：{exc}")
+        return TransferError("DNS", tr("地址解析失败，请检查 IP / 域名"))
+    return TransferError("NETWORK", tr(f"网络错误：{exc}"))
 
 
 def _connect(ip: str, port: int, timeout: float = 10.0) -> socket.socket:
@@ -82,14 +83,14 @@ def _hello(
     })
     resp, _ = recv_frame(sock)
     if not resp.get("ok"):
-        raise TransferError(resp.get("code", "ERROR"), resp.get("message", "对方拒绝了连接"))
+        raise TransferError(resp.get("code", "ERROR"), resp.get("message") or tr("对方拒绝了连接"))
     if resp.get("stage") != "challenge":
-        raise TransferError("PROTOCOL", "对方响应格式不对")
+        raise TransferError("PROTOCOL", tr("对方响应格式不对"))
     nonce = str(resp.get("nonce") or "")
     if not nonce:
-        raise TransferError("PROTOCOL", "对方没有返回挑战随机数")
+        raise TransferError("PROTOCOL", tr("对方没有返回挑战随机数"))
     if resp.get("auth_required") and not code:
-        raise TransferError("AUTH", "对方启用了连接码，请先填写连接码")
+        raise TransferError("AUTH", tr("对方启用了连接码，请先填写连接码"))
     mac = make_mac(code, nonce, action, profile_id) if resp.get("auth_required") else ""
     request = {
         "type": "request",
@@ -144,14 +145,14 @@ def upload(
     cancelled: threading.Event | None = None,
 ) -> Result:
     if not os.path.isfile(path):
-        return Result(False, "NO_FILE", "本地存档文件不存在")
+        return Result(False, "NO_FILE", tr("本地存档文件不存在"))
     try:
         size = os.path.getsize(path)
         if size <= 0 or size > MAX_BODY:
-            return Result(False, "BAD_SIZE", "存档大小超出限制")
+            return Result(False, "BAD_SIZE", tr("存档大小超出限制"))
         digest = sha256_file(path)
     except OSError as exc:
-        return Result(False, "NO_FILE", f"读取本地存档失败：{exc}")
+        return Result(False, "NO_FILE", tr(f"读取本地存档失败：{exc}"))
 
     try:
         sock = _connect(ip, port, 10.0)
@@ -181,7 +182,7 @@ def upload(
         resp, _ = recv_frame(sock)
         return _result_from(resp)
     except InterruptedError:
-        return Result(False, "CANCELLED", "已取消上传")
+        return Result(False, "CANCELLED", tr("已取消上传"))
     except TransferError as exc:
         return Result(False, exc.code, exc.message)
     except Exception as exc:
@@ -206,9 +207,9 @@ def download(
     make_backup: bool = True,
 ) -> Result:
     if not profiles.safe_profile_id(profile_id):
-        return Result(False, "BAD_NAME", "玩家 ID 格式不合法")
+        return Result(False, "BAD_NAME", tr("玩家 ID 格式不合法"))
     if not os.path.isdir(dest_dir):
-        return Result(False, "NO_DIR", "本机存档目录不存在")
+        return Result(False, "NO_DIR", tr("本机存档目录不存在"))
 
     try:
         sock = _connect(ip, port, 10.0)
@@ -224,16 +225,16 @@ def download(
         size = meta.get("size")
         remote_hash = str(meta.get("sha256") or "")
         if not isinstance(size, int) or not 0 < size <= MAX_BODY or len(remote_hash) != 64:
-            return Result(False, "PROTOCOL", "对面返回的元信息不合法")
+            return Result(False, "PROTOCOL", tr("对面返回的元信息不合法"))
 
         if confirm_meta and not confirm_meta(meta):
             send_frame(sock, {"type": "cancel"})
-            return Result(False, "CANCELLED", "已取消拉取")
+            return Result(False, "CANCELLED", tr("已取消拉取"))
 
         send_frame(sock, {"type": "ready"})
         header, blen = recv_stream_header(sock)
         if header.get("type") != "file" or blen != size:
-            return Result(False, "PROTOCOL", "对面发来的文件长度不对")
+            return Result(False, "PROTOCOL", tr("对面发来的文件长度不对"))
 
         sock.settimeout(180.0)
         target = os.path.join(dest_dir, profile_id + ".json")
@@ -255,7 +256,7 @@ def download(
                 os.remove(temp)
             except OSError:
                 pass
-            return Result(False, "HASH_MISMATCH", "SHA256 不一致，文件可能损坏；本机旧档未动")
+            return Result(False, "HASH_MISMATCH", tr("SHA256 不一致，文件可能损坏；本机旧档未动"))
 
         valid, vcode, vmsg = profiles.validate_file(temp, profile_id)
         if not valid:
@@ -278,7 +279,7 @@ def download(
             recv_frame(sock)
         except Exception:
             pass
-        return Result(True, "OK", "拉取成功", {
+        return Result(True, "OK", tr("拉取成功"), {
             "profile_id": profile_id,
             "path": target,
             "backup": backup or "",
@@ -286,7 +287,7 @@ def download(
             "sha256": digest,
         })
     except InterruptedError:
-        return Result(False, "CANCELLED", "已取消拉取")
+        return Result(False, "CANCELLED", tr("已取消拉取"))
     except TransferError as exc:
         return Result(False, exc.code, exc.message)
     except Exception as exc:
@@ -423,7 +424,7 @@ class TransferServer:
                     conn.settimeout(5)
                     send_frame(conn, {
                         "ok": False, "code": "BUSY",
-                        "message": "对面连接数过多，请稍后再试", "v": PROTO_VERSION,
+                        "message": tr("对面连接数过多，请稍后再试"), "v": PROTO_VERSION,
                     })
                 except OSError:
                     pass
@@ -506,7 +507,7 @@ class TransferServer:
 
     def _send_error(self, conn: socket.socket, code: str, message: str) -> None:
         try:
-            send_frame(conn, {"ok": False, "code": code, "message": message, "v": PROTO_VERSION})
+            send_frame(conn, {"ok": False, "code": code, "message": tr(message), "v": PROTO_VERSION})
         except Exception:
             pass
 
@@ -514,10 +515,10 @@ class TransferServer:
         note = ""
         hit = winproc.server_running()
         if hit:
-            note = f"本机 {hit} 正在运行，上传/回传前请先关闭 SPT 服务器 / FIKA"
+            note = tr(f"本机 {hit} 正在运行，上传/回传前请先关闭 SPT 服务器 / FIKA")
         self.log("info", f"{ip} 连通测试通过")
         send_frame(conn, {
-            "ok": True, "code": "OK", "message": "连通正常", "note": note,
+            "ok": True, "code": "OK", "message": tr("连通正常"), "note": note,
             "mode": self.get_mode(), "v": PROTO_VERSION, "server_version": APP_VERSION,
         })
 
@@ -583,7 +584,7 @@ class TransferServer:
             action = "覆盖" if existed else "新建"
             self.log("ok", f"接收成功 · {ip} · 玩家 {profile_id} · {action} · {_fmt_size(size)}")
             send_frame(conn, {
-                "ok": True, "code": "OK", "message": "上传成功",
+                "ok": True, "code": "OK", "message": tr("上传成功"),
                 "action": action, "backup": backup or "", "sha256": local_hash,
                 "v": PROTO_VERSION,
             })
@@ -652,7 +653,7 @@ class TransferServer:
         conn.settimeout(180.0)
         with open(target, "rb") as f:
             send_stream_frame(conn, {"type": "file", "sha256": digest}, f, size)
-        send_frame(conn, {"ok": True, "code": "OK", "message": "回传完成", "v": PROTO_VERSION})
+        send_frame(conn, {"ok": True, "code": "OK", "message": tr("回传完成"), "v": PROTO_VERSION})
         self.log("ok", f"回传成功 · {ip} · 玩家 {profile_id} · {_fmt_size(size)}")
         self._emit({
             "kind": "download", "ip": ip, "profile_id": profile_id,

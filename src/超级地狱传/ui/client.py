@@ -12,13 +12,14 @@ from tkinter import filedialog, messagebox, ttk
 
 from .. import winproc
 from ..config import Config, save_config
+from ..i18n import tr
 from ..profiles import ProfileInfo, read_profile, scan_profiles
 from ..transfer import MODE_RECEIVE, MODE_SERVE, Result
 from ..transfer import download as transfer_download
 from ..transfer import ping as transfer_ping
 from ..transfer import upload as transfer_upload
 from .dialogs import DownloadConfirmDialog, UploadConfirmDialog
-from .widgets import Lamp, ToggleSwitch, fmt_size, open_folder
+from .widgets import Lamp, ToggleSwitch, fmt_size, localize_tree, open_folder
 
 
 class ClientPanel(ttk.Frame):
@@ -40,6 +41,7 @@ class ClientPanel(ttk.Frame):
 
         self._build()
         self._load()
+        localize_tree(self)
         self.root.after(80, self._drain)
 
     # ---------------- UI
@@ -151,6 +153,7 @@ class ClientPanel(ttk.Frame):
         self.txt.pack(fill="both", expand=True)
         for tag, color in (("info", "#d1d5db"), ("ok", "#86efac"), ("warn", "#fbbf24"), ("err", "#fca5a5")):
             self.txt.tag_configure(tag, foreground=color)
+        localize_tree(self)
 
     # ---------------- 配置
     def _load(self) -> None:
@@ -190,14 +193,14 @@ class ClientPanel(ttk.Frame):
         return self.var_code.get().strip() if self.var_use_code.get() else ""
 
     def _browse_dir(self) -> None:
-        path = filedialog.askdirectory(title="选择 SPT 存档目录（...\\user\\profiles）",
+        path = filedialog.askdirectory(title=tr("选择 SPT 存档目录（...\\user\\profiles）"),
                                        initialdir=self.var_dir.get() or None)
         if path:
             self.var_dir.set(os.path.normpath(path))
 
     def _browse_launcher(self) -> None:
-        path = filedialog.askopenfilename(title="选择 SPT.Launcher.exe",
-                                          filetypes=[("可执行文件", "*.exe"), ("所有文件", "*.*")])
+        path = filedialog.askopenfilename(title=tr("选择 SPT.Launcher.exe"),
+                                          filetypes=[(tr("可执行文件"), "*.exe"), (tr("所有文件"), "*.*")])
         if path:
             self.var_launcher.set(os.path.normpath(path))
             self._sync()
@@ -241,7 +244,7 @@ class ClientPanel(ttk.Frame):
         self._profiles = {}
         labels = []
         for item in items:
-            label = f"{item.nickname or '未命名'} · {item.profile_id} · {fmt_size(item.size)} · {item.mtime_text}"
+            label = f"{item.nickname or tr('未命名')} · {item.profile_id} · {fmt_size(item.size)} · {item.mtime_text}"
             labels.append(label)
             self._profiles[label] = item
         self.cmb_profile.configure(values=labels)
@@ -256,7 +259,7 @@ class ClientPanel(ttk.Frame):
             self._profile_changed()
         else:
             self.var_profile.set("")
-            self.lbl_profile.configure(text="未识别到存档文件" + (f"（跳过 {skipped} 个）" if skipped else ""))
+            self.lbl_profile.configure(text=tr("未识别到存档文件" + (f"（跳过 {skipped} 个）" if skipped else "")))
         if skipped and labels:
             self.log("warn", f"有 {skipped} 个文件不是合法存档，已跳过")
 
@@ -264,7 +267,7 @@ class ClientPanel(ttk.Frame):
         item = self._profiles.get(self.var_profile.get())
         if item:
             self.lbl_profile.configure(
-                text=f"玩家：{item.nickname or '未命名'} · ID：{item.profile_id} · {fmt_size(item.size)} · 最后修改 {item.mtime_text}"
+                text=tr(f"玩家：{item.nickname or tr('未命名')} · ID：{item.profile_id} · {fmt_size(item.size)} · 最后修改 {item.mtime_text}")
             )
 
     def _selected(self) -> ProfileInfo | None:
@@ -288,7 +291,7 @@ class ClientPanel(ttk.Frame):
         if not self._busy:
             self.btn_test.configure(state="normal")
         self.lamp.set("off")
-        self.lbl_status.configure(text="连接参数已改变，请重新测试", foreground="#6b7280")
+        self.lbl_status.configure(text=tr("连接参数已改变，请重新测试"), foreground="#6b7280")
 
     def test_conn(self) -> None:
         self._sync()
@@ -314,7 +317,7 @@ class ClientPanel(ttk.Frame):
         self.btn_download.configure(state="disabled")
         self.btn_test.configure(state="disabled")
         self.lamp.set("wait")
-        self.lbl_status.configure(text="正在测试连通…", foreground="#b45309")
+        self.lbl_status.configure(text=tr("正在测试连通…"), foreground="#b45309")
         self.log("info", f"开始测试连通 {ip}:{port}（仅探测，不传输存档）")
 
         def work() -> None:
@@ -337,19 +340,19 @@ class ClientPanel(ttk.Frame):
             self.btn_download.configure(state="normal" if self._can_download() else "disabled")
             self.lamp.set("ok")
             note = str(result.data.get("note") or "")
-            suffix = f" · {note}" if note else ""
+            suffix = f" · {tr(note)}" if note else ""
             if mode == MODE_RECEIVE:
                 self.lbl_status.configure(
-                    text="连通正常 · 主机正在收档，可以上传" + suffix, foreground="#15803d")
+                    text=tr("连通正常 · 主机正在收档，可以上传" + suffix), foreground="#15803d")
                 self.log("ok", "连通正常；主机正在收档，可以上传" + (f"；{note}" if note else ""))
                 self.app.show_banner("连通正常：主机正在收档，可以上传", "ok")
             elif mode == MODE_SERVE:
                 self.lbl_status.configure(
-                    text="连通正常 · 主机已散场，可以拉取" + suffix, foreground="#15803d")
+                    text=tr("连通正常 · 主机已散场，可以拉取" + suffix), foreground="#15803d")
                 self.log("ok", "连通正常；主机已散场，可以拉取" + (f"；{note}" if note else ""))
                 self.app.show_banner("连通正常：主机已散场，可以拉取", "ok")
             else:
-                self.lbl_status.configure(text="连通正常" + suffix, foreground="#15803d")
+                self.lbl_status.configure(text=tr("连通正常" + suffix), foreground="#15803d")
                 self.log("ok", "连通正常" + (f"；{note}" if note else ""))
                 self.app.show_banner("连通正常，可以上传或拉取", "ok")
         else:
@@ -358,7 +361,7 @@ class ClientPanel(ttk.Frame):
             self.btn_upload.configure(state="disabled")
             self.btn_download.configure(state="disabled")
             self.lamp.set("bad")
-            self.lbl_status.configure(text=f"连通失败：{result.message}", foreground="#b91c1c")
+            self.lbl_status.configure(text=tr(f"连通失败：{result.message}"), foreground="#b91c1c")
             self.log("err", f"连通失败：{result.message}")
 
     def _handle_mode_switch(self, mode: str, message: str) -> None:
@@ -369,13 +372,14 @@ class ClientPanel(ttk.Frame):
         self.btn_download.configure(state="normal" if self._can_download() else "disabled")
         self.lamp.set("wait")
         if mode == MODE_SERVE:
-            text = "主机已切换到回传模式，可以拉取存档"
+            text = tr("主机已切换到回传模式，可以拉取存档")
         else:
-            text = "主机已切回收档模式，可以上传存档"
+            text = tr("主机已切回收档模式，可以上传存档")
         self.lbl_status.configure(text=text, foreground="#b45309")
         self.log("warn", message or text)
         self.app.show_banner(text, "warn")
-        messagebox.showwarning("主机模式已变化", (message or "主机模式已变化") + "\n\n" + text)
+        messagebox.showwarning(tr("主机模式已变化"),
+                               tr(message or "主机模式已变化") + "\n\n" + text)
 
     # ---------------- 上传
     def upload(self) -> None:
@@ -429,19 +433,19 @@ class ClientPanel(ttk.Frame):
         if result.ok:
             self.progress.configure(value=100)
             self.lamp.set("ok")
-            self.lbl_status.configure(text="上传成功", foreground="#15803d")
+            self.lbl_status.configure(text=tr("上传成功"), foreground="#15803d")
             self.log("ok", f"上传成功：{item.profile_id}（{result.data.get('action', '')}）")
             self.app.show_banner("上传成功，通知主机启动服务器", "ok")
             messagebox.showinfo("上传成功", "存档已上传并校验通过。\n\n通知主机：等队友到齐后再启动 FIKA。")
         elif result.code == "CANCELLED":
             self.lamp.set("wait")
-            self.lbl_status.configure(text="已取消上传", foreground="#6b7280")
+            self.lbl_status.configure(text=tr("已取消上传"), foreground="#6b7280")
             self.log("warn", "已取消上传")
         elif result.code == "MODE":
             self._handle_mode_switch(MODE_SERVE, result.message)
         else:
             self.lamp.set("bad")
-            self.lbl_status.configure(text=f"上传失败：{result.message}", foreground="#b91c1c")
+            self.lbl_status.configure(text=tr(f"上传失败：{result.message}"), foreground="#b91c1c")
             self.log("err", f"上传失败：{result.message}")
             messagebox.showerror("上传失败", result.message or "未知错误")
 
@@ -518,7 +522,7 @@ class ClientPanel(ttk.Frame):
         if result.ok:
             self.progress.configure(value=100)
             self.lamp.set("ok")
-            self.lbl_status.configure(text="拉取成功", foreground="#15803d")
+            self.lbl_status.configure(text=tr("拉取成功"), foreground="#15803d")
             backup = result.data.get("backup") or ""
             self.log("ok", f"拉取成功：{item.profile_id}" + (f"，旧档备份到 {os.path.basename(backup)}" if backup else ""))
             self.app.show_banner("拉取成功，可以单机游玩", "ok")
@@ -529,13 +533,13 @@ class ClientPanel(ttk.Frame):
                                 + "\n现在可以离线单机游玩。")
         elif result.code == "CANCELLED":
             self.lamp.set("wait")
-            self.lbl_status.configure(text="已取消拉取", foreground="#6b7280")
+            self.lbl_status.configure(text=tr("已取消拉取"), foreground="#6b7280")
             self.log("warn", "已取消拉取")
         elif result.code == "MODE":
             self._handle_mode_switch(MODE_RECEIVE, result.message)
         else:
             self.lamp.set("bad")
-            self.lbl_status.configure(text=f"拉取失败：{result.message}", foreground="#b91c1c")
+            self.lbl_status.configure(text=tr(f"拉取失败：{result.message}"), foreground="#b91c1c")
             self.log("err", f"拉取失败：{result.message}")
             messagebox.showerror("拉取失败", result.message or "未知错误")
 
@@ -607,7 +611,7 @@ class ClientPanel(ttk.Frame):
         import datetime
         stamp = datetime.datetime.now().strftime("%H:%M:%S")
         self.txt.configure(state="normal")
-        self.txt.insert("end", f"[{stamp}] {text}\n", level)
+        self.txt.insert("end", f"[{stamp}] {tr(text)}\n", level)
         lines = int(self.txt.index("end-1c").split(".")[0])
         if lines > 800:
             self.txt.delete("1.0", f"{lines - 680}.0")

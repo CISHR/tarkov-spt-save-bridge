@@ -1,0 +1,41 @@
+# -*- coding: utf-8 -*-
+"""英文构建的文案层测试。"""
+
+from __future__ import annotations
+
+import unittest
+
+from 超级地狱传 import i18n
+
+
+class I18nTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.old_lang = i18n.BUILD_LANG
+        i18n.BUILD_LANG = "en"
+
+    def tearDown(self) -> None:
+        i18n.BUILD_LANG = self.old_lang
+
+    def test_common_ui_text_is_english(self) -> None:
+        self.assertEqual(i18n.tr("未开始接收"), "Not receiving")
+        self.assertEqual(i18n.tr("开始接收"), "Receiving")
+        self.assertEqual(i18n.tr("连接码："), "Connection code: ")
+
+    def test_dynamic_message_has_no_chinese(self) -> None:
+        text = i18n.tr("端口 64542 无法监听：被占用\n\n常见原因：端口被占用，或隧道映射冲突。")
+        self.assertNotRegex(text, r"[\u4e00-\u9fff]")
+        self.assertIn("64542", text)
+
+    def test_windows_path_is_not_translated(self) -> None:
+        path = r"D:\LRK\Desktop\存档同步工具\SPT\SPT.Server.exe"
+        text = i18n.tr(f"已启动服务器：{path}")
+        self.assertIn(path, text)
+        self.assertIn("Server started", text)
+
+    def test_exact_translation_does_not_touch_user_text(self) -> None:
+        self.assertEqual(i18n.tr_exact("存档"), "存档")
+        self.assertEqual(i18n.tr_exact("玩家："), "Player: ")
+
+
+if __name__ == "__main__":
+    unittest.main()

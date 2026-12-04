@@ -8,8 +8,9 @@ import tkinter as tk
 from tkinter import ttk
 
 from ..profiles import ProfileInfo
+from ..i18n import tr
 from ..protocol import APP_VERSION
-from .widgets import fmt_size, resource_path
+from .widgets import fmt_size, localize_tree, resource_path
 
 
 class _BaseDialog(tk.Toplevel):
@@ -17,7 +18,7 @@ class _BaseDialog(tk.Toplevel):
                  transient: bool = True):
         super().__init__(root)
         self.withdraw()
-        self.title(title)
+        self.title(tr(title))
         self.resizable(False, False)
         if transient:
             self.transient(root)
@@ -59,6 +60,7 @@ class WelcomeDialog(_BaseDialog):
         super().__init__(root, "选择角色 · 超级地狱传", 720, 390, transient=False)
         self._logo_ref = None
         self._build()
+        localize_tree(self)
         if self._logo_ref is not None:
             try:
                 self.iconphoto(False, self._logo_ref)
@@ -181,6 +183,7 @@ class UploadConfirmDialog(_BaseDialog):
         ttk.Button(btns, text="确认上传", width=12, command=self._ok).pack(side="right", padx=(0, 8))
         self.bind("<Return>", lambda _e: self._ok())
         self.bind("<Escape>", lambda _e: self._cancel())
+        localize_tree(self)
 
     def _ok(self) -> None:
         self.result = True
@@ -239,6 +242,7 @@ class DownloadConfirmDialog(_BaseDialog):
         ttk.Button(btns, text="确认拉取", width=12, command=self._ok).pack(side="right", padx=(0, 8))
         self.bind("<Return>", lambda _e: self._ok())
         self.bind("<Escape>", lambda _e: self._cancel())
+        localize_tree(self)
 
     def _ok(self) -> None:
         self.result = True

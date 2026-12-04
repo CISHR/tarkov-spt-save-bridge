@@ -8,6 +8,8 @@ import os
 import tkinter as tk
 from tkinter import messagebox
 
+from .i18n import install_messagebox_translation, tr
+
 
 def _set_dpi_awareness() -> None:
     if os.name != "nt":
@@ -23,13 +25,14 @@ def _set_dpi_awareness() -> None:
 
 def main() -> None:
     _set_dpi_awareness()
+    install_messagebox_translation()
     from .ui.app import App
 
     root = tk.Tk()
     try:
         app = App(root)
     except Exception as exc:
-        messagebox.showerror("启动失败", f"程序启动失败：{exc}")
+        messagebox.showerror(tr("启动失败"), tr(f"程序启动失败：{exc}"))
         root.destroy()
         return
     if app.panel is None:

@@ -282,10 +282,21 @@ python src\main.py
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install pyinstaller
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+
+# 中英文分别构建
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Language all
+
+# 只构建其中一种
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Language zh
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Language en
 ```
 
-产物为 `dist\超级地狱传.exe`。构建脚本会带入图标资源，运行时不依赖外部图片。
+产物：
+
+- 中文版：`dist\zh\超级地狱传.exe`
+- 英文版：`dist\en\Super-Hell-Save-Bridge.exe`
+
+两个版本界面、数据目录和 exe 完全分开：中文版配置在 `%APPDATA%\超级地狱传`，英文版配置在 `%APPDATA%\Super Hell Save Bridge`。构建脚本只把运行所需的 `src` 与 `assets` 复制到临时 staging，不带 `tests`、`docs`、`.git` 或本地配置，并在构建期写入 `i18n.py` 的 `BUILD_LANG`；工作区源码仍保持中文默认值。
 
 ## 测试
 
@@ -301,13 +312,14 @@ python -m unittest discover -s tests -v
 src/超级地狱传/
   protocol.py      帧协议、SHA256、HMAC 挑战应答
   config.py        config.ini 读写与旧版兼容
+  i18n.py          构建期中英文案
   profiles.py      存档扫描、校验、备份、原子替换
   winproc.py       Windows 进程检测
   transfer.py      上传 / 回传客户端 + 接收服务端
   ui/              tkinter 单窗口、双角色面板
 tests/             核心传输测试
 docs/              协议、使用说明、路线图和界面截图
-build.ps1          单文件 exe 构建
+build.ps1          中英文单文件 exe 构建
 .github/workflows/ CI 与 Release
 ```
 
@@ -323,6 +335,8 @@ build.ps1          单文件 exe 构建
 ## English
 
 Super Hell Save Bridge is a small Windows utility for Escape from Tarkov SPT/FIKA co-op groups. One executable contains both roles: the host receives teammates' profiles before a session and serves them back afterwards; the joining player uploads before playing and pulls the authoritative save back after the host ends the session. It includes connection-code authentication, SHA256 verification, atomic replace and a `.bak` backup before overwrite. Transport is **not encrypted**; use it over a private tunnel such as Tailscale, ZeroTier or WireGuard. Not affiliated with SPT or Battlestate Games.
+
+Chinese and English are built as two separate executables from the same source: `dist\zh\超级地狱传.exe` and `dist\en\Super-Hell-Save-Bridge.exe`. The English build uses its own `%APPDATA%\Super Hell Save Bridge` config directory; it is not a runtime language switch inside one exe.
 
 ## License
 
