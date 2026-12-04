@@ -101,6 +101,18 @@ class HostPanel(ttk.Frame):
         self.lbl_status = ttk.Label(row5, text="未开始接收", foreground="#6b7280")
         self.lbl_status.pack(side="left")
 
+        row7 = ttk.Frame(box2)
+        row7.pack(fill="x", pady=(8, 0))
+        actions = ttk.Frame(row7)
+        actions.pack(side="right")
+        self.btn_receive = ttk.Button(actions, text="开始接收", width=10, command=self.toggle_receive)
+        self.btn_receive.pack(side="left")
+        self.btn_start_server = ttk.Button(actions, text="启动服务器", width=13, command=self.start_server,
+                                           state="disabled")
+        self.btn_start_server.pack(side="left", padx=(8, 0))
+        self.btn_serve = ttk.Button(actions, text="散场", width=8, command=self.serve, state="disabled")
+        self.btn_serve.pack(side="left", padx=(8, 0))
+
         # 队伍
         box3 = ttk.LabelFrame(outer, text=" 本次队伍 ", padding=8)
         box3.pack(fill="x", pady=(10, 0))
@@ -127,18 +139,6 @@ class HostPanel(ttk.Frame):
         self.ent_server = ttk.Entry(row6, textvariable=self.var_server)
         self.ent_server.pack(side="left", fill="x", expand=True, padx=(8, 6))
         ttk.Button(row6, text="浏览…", width=8, command=self._browse_server).pack(side="left")
-
-        row7 = ttk.Frame(box4)
-        row7.pack(fill="x", pady=(8, 0))
-        actions = ttk.Frame(row7)
-        actions.pack(side="right")
-        self.btn_receive = ttk.Button(actions, text="开始接收", width=10, command=self.toggle_receive)
-        self.btn_receive.pack(side="left")
-        self.btn_start_server = ttk.Button(actions, text="启动服务器", width=13, command=self.start_server,
-                                           state="disabled")
-        self.btn_start_server.pack(side="left", padx=(8, 0))
-        self.btn_serve = ttk.Button(actions, text="散场", width=8, command=self.serve, state="disabled")
-        self.btn_serve.pack(side="left", padx=(8, 0))
 
         # 日志
         ttk.Label(outer, text="日志").pack(anchor="w", pady=(10, 4))

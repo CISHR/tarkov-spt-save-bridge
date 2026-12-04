@@ -112,11 +112,9 @@ class ClientPanel(ttk.Frame):
         self.lbl_status.pack(side="left")
         self.progress = ttk.Progressbar(row5, mode="determinate", length=220)
 
-        # 同步
-        box3 = ttk.LabelFrame(outer, text=" 同步 ", padding=10)
-        box3.pack(fill="x", pady=(10, 0))
-        row6 = ttk.Frame(box3)
-        row6.pack(fill="x")
+        # 操作
+        row6 = ttk.Frame(box2)
+        row6.pack(fill="x", pady=(8, 0))
         self.btn_test = ttk.Button(row6, text="测试连通", width=12, command=self.test_conn)
         self.btn_test.pack(side="left")
         actions = ttk.Frame(row6)
