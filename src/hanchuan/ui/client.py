@@ -142,9 +142,6 @@ class ClientPanel(ttk.Frame):
         self.ent_launcher.pack(side="left", fill="x", expand=True, padx=(8, 6))
         ttk.Button(row7, text="浏览…", width=8, command=self._browse_launcher).pack(side="left")
         ttk.Button(row7, text="打开", width=6, command=self._open_launcher).pack(side="left", padx=(6, 0))
-        self.var_auto_launch = tk.BooleanVar(value=False)
-        ttk.Checkbutton(box4, text="上传成功后自动打开启动器",
-                        variable=self.var_auto_launch).pack(anchor="w", pady=(8, 0))
 
         # 日志
         ttk.Label(outer, text="日志").pack(anchor="w", pady=(10, 4))
@@ -163,7 +160,6 @@ class ClientPanel(ttk.Frame):
         self.var_code.set(cfg.connect_code)
         self.var_use_code.set(cfg.client_auth_enabled)
         self.var_launcher.set(cfg.launcher_path)
-        self.var_auto_launch.set(cfg.auto_open_launcher)
         self._toggle_code()
         self.refresh_profiles()
         self._ready = True
@@ -176,7 +172,6 @@ class ClientPanel(ttk.Frame):
         cfg.connect_code = self.var_code.get().strip()
         cfg.client_auth_enabled = bool(self.var_use_code.get())
         cfg.launcher_path = self.var_launcher.get().strip()
-        cfg.auto_open_launcher = bool(self.var_auto_launch.get())
 
     def _toggle_code(self) -> None:
         enabled = bool(self.var_use_code.get())
@@ -340,7 +335,6 @@ class ClientPanel(ttk.Frame):
             self.log("ok", f"上传成功：{item.profile_id}（{result.data.get('action', '')}）")
             self.app.show_banner("上传成功，通知主机启动服务器", "ok")
             messagebox.showinfo("上传成功", "存档已上传并校验通过。\n\n通知主机：等队友到齐后再启动 FIKA。")
-            self._maybe_open_launcher()
         elif result.code == "CANCELLED":
             self.lamp.set("wait")
             self.lbl_status.configure(text="已取消上传", foreground="#6b7280")
@@ -445,11 +439,6 @@ class ClientPanel(ttk.Frame):
             self.lamp.set("wait")
         else:
             self.progress.pack_forget()
-
-    def _maybe_open_launcher(self) -> None:
-        if not self.var_auto_launch.get():
-            return
-        self._open_launcher()
 
     def _open_launcher(self) -> None:
         path = self.var_launcher.get().strip()

@@ -56,7 +56,6 @@ class Config:
     server_ip: str = DEFAULT_BIND
     server_port: str = DEFAULT_PORT
     launcher_path: str = ""
-    auto_open_launcher: bool = False
     auto_pull_after_game_exit: bool = False
     client_auth_enabled: bool = True
 
@@ -112,7 +111,6 @@ def load_config(path: str | None = None) -> Config:
     cfg.server_ip = _get(parser, "client", "server_ip", DEFAULT_BIND)
     cfg.server_port = _get(parser, "client", "server_port", DEFAULT_PORT)
     cfg.launcher_path = _get(parser, "client", "launcher_path", "")
-    cfg.auto_open_launcher = _bool(_get(parser, "client", "auto_open_launcher", "0"))
     cfg.auto_pull_after_game_exit = _bool(_get(parser, "client", "auto_pull_after_game_exit", "0"))
     cfg.client_auth_enabled = _bool(_get(parser, "client", "use_connect_code", "1"), True)
 
@@ -173,7 +171,6 @@ def save_config(cfg: Config, path: str | None = None) -> str:
         "server_ip": cfg.server_ip,
         "server_port": cfg.server_port,
         "launcher_path": cfg.launcher_path,
-        "auto_open_launcher": int(cfg.auto_open_launcher),
         "auto_pull_after_game_exit": int(cfg.auto_pull_after_game_exit),
         "use_connect_code": int(cfg.client_auth_enabled),
     })

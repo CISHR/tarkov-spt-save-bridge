@@ -41,7 +41,7 @@ FIKA 联机时，**权威进度在主机**。如果客机直接开自己的存�
 - **原子替换**：先写 `.receiving` 临时文件，校验通过后再原子替换，避免写一半留下坏档。
 - **默认只监听本机**：默认 `127.0.0.1:64542`，推荐配合 Tailscale / ZeroTier / WireGuard 等私人隧道使用。
 - **进程互斥检测**：检测到 `EscapeFromTarkov.exe` 或 `SPT.Server.exe` 在跑时，拒绝开始传输，避免读到写一半的存档。
-- **启动器联动（可选）**：加入端上传成功后可以自动打开 `SPT.Launcher.exe`；只打开启动器，不模拟点击「Start Game」。
+- **启动器联动（可选）**：加入端填好 `SPT.Launcher.exe` 路径后可手动点「打开」；只打开启动器，不模拟点击「Start Game」。
 - **配置不落在程序目录**：默认写到 `%APPDATA%\超级地狱传\config.ini`，exe 旁边保持干净；需要便携模式时，可在 exe 同目录放一个 `config.ini` 覆盖。
 - **小窗口不裁切**：窗口按屏幕尺寸自适应；窗口被压小时右侧出现滚动条，日志和底部按钮仍然够得着。
 
@@ -121,7 +121,6 @@ profile_dir = D:\SPT\user\profiles
 server_ip = 127.0.0.1
 server_port = 64542
 launcher_path = D:\SPT\SPT.Launcher.exe
-auto_open_launcher = 0
 use_connect_code = 1
 
 [security]
@@ -192,7 +191,7 @@ build.ps1          单文件 exe 构建
 - 仅支持 Windows；Linux/macOS 没有做进程检测和打包适配。
 - 传输不加密；公网必须自行套隧道。
 - 不做游戏内自动操作，不注入进程，不修改 FIKA / SPT 文件。
-- 启动器联动只做到「打开启动器」，不保证所有 SPT 版本都支持命令行直接进游戏。
+- 启动器只做到手动打开，不保证所有 SPT 版本都支持命令行直接进游戏。
 - 只处理 `user\profiles` 下的 `.json`；不处理mod、配置、注册表或其他目录。
 - 6 位连接码不是强密码；它的定位是熟人小圈子 + 私人隧道。
 
