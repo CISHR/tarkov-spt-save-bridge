@@ -25,10 +25,10 @@ class HostPanel(ttk.Frame):
         self.cfg: Config = app.cfg
         self._q: queue.Queue = queue.Queue()
         self._alive = True
-        self._auto_started = False
         self._server_proc: subprocess.Popen | None = None
         self._team: dict[str, dict] = {}
         self.var_mode = tk.StringVar(value=MODE_RECEIVE)
+        self.var_confirm = tk.BooleanVar(value=True)
 
         self.server = TransferServer(
             get_profile_dir=lambda: self.var_dir.get().strip(),
@@ -48,15 +48,9 @@ class HostPanel(ttk.Frame):
         outer = ttk.Frame(self, padding=14)
         outer.pack(fill="both", expand=True)
 
-        top = ttk.Frame(outer)
-        top.pack(fill="x")
-        ttk.Label(top, text="开服端", font=("Microsoft YaHei UI", 15, "bold")).pack(side="left")
-        ttk.Label(top, text="这台电脑跑 SPT / FIKA，负责收档与回传",
-                  foreground="#6b7280").pack(side="left", padx=(10, 0))
-
         # 配置
         box = ttk.LabelFrame(outer, text=" 监听与存档 ", padding=10)
-        box.pack(fill="x", pady=(10, 0))
+        box.pack(fill="x")
 
         row = ttk.Frame(box)
         row.pack(fill="x")
@@ -85,9 +79,6 @@ class HostPanel(ttk.Frame):
         self.var_code = tk.StringVar()
         self.ent_code = ttk.Entry(row3, textvariable=self.var_code, width=10)
         self.ent_code.pack(side="left", padx=(8, 6))
-        self.var_show = tk.BooleanVar(value=True)
-        ttk.Checkbutton(row3, text="显示", variable=self.var_show,
-                        command=self._toggle_show).pack(side="left")
         ttk.Button(row3, text="复制", width=6, command=self._copy_code).pack(side="left", padx=(8, 0))
         ttk.Button(row3, text="换一个", width=8, command=self._regen_code).pack(side="left", padx=(6, 0))
         self.var_auth = tk.BooleanVar(value=True)
@@ -121,7 +112,7 @@ class HostPanel(ttk.Frame):
         self.tree.pack(fill="x", pady=(4, 0))
 
         # 服务器
-        box4 = ttk.LabelFrame(outer, text=" 开局 / 散场 ", padding=10)
+        box4 = ttk.Frame(outer, padding=10)
         box4.pack(fill="x", pady=(10, 0))
         row6 = ttk.Frame(box4)
         row6.pack(fill="x")
@@ -133,13 +124,6 @@ class HostPanel(ttk.Frame):
 
         row7 = ttk.Frame(box4)
         row7.pack(fill="x", pady=(8, 0))
-        self.var_expected = tk.StringVar(value="1")
-        ttk.Label(row7, text="队伍人数").pack(side="left")
-        ttk.Spinbox(row7, from_=1, to=64, width=4, textvariable=self.var_expected).pack(side="left", padx=(6, 14))
-        self.var_confirm = tk.BooleanVar(value=True)
-        ttk.Checkbutton(row7, text="每次回传需确认", variable=self.var_confirm).pack(side="left")
-        self.var_auto = tk.BooleanVar(value=False)
-        ttk.Checkbutton(row7, text="收齐后自动启动服务器", variable=self.var_auto).pack(side="left", padx=(14, 0))
         actions = ttk.Frame(row7)
         actions.pack(side="right")
         self.btn_receive = ttk.Button(actions, text="开始接收", width=10, command=self.toggle_receive)
@@ -173,10 +157,7 @@ class HostPanel(ttk.Frame):
                 pass
         self.var_code.set(cfg.connect_code)
         self.var_server.set(cfg.server_path)
-        self.var_expected.set(str(cfg.expected_players))
         self.var_confirm.set(cfg.confirm_download)
-        self.var_auto.set(cfg.auto_start_server)
-        self._toggle_show()
         self._toggle_auth()
         self.var_mode.set(MODE_RECEIVE)
 
@@ -188,20 +169,12 @@ class HostPanel(ttk.Frame):
         cfg.auth_enabled = bool(self.var_auth.get())
         cfg.connect_code = self.var_code.get().strip()
         cfg.server_path = self.var_server.get().strip()
-        try:
-            cfg.expected_players = max(1, min(64, int(self.var_expected.get())))
-        except ValueError:
-            cfg.expected_players = 1
         cfg.confirm_download = bool(self.var_confirm.get())
-        cfg.auto_start_server = bool(self.var_auto.get())
         if cfg.auth_enabled and not cfg.connect_code:
             ensure_host_code(cfg)
             self.var_code.set(cfg.connect_code)
 
     # ---------------- 小动作
-    def _toggle_show(self) -> None:
-        self.ent_code.configure(show="" if self.var_show.get() else "•")
-
     def _toggle_auth(self) -> None:
         enabled = bool(self.var_auth.get())
         self.ent_code.configure(state="normal" if enabled else "disabled")
@@ -334,7 +307,6 @@ class HostPanel(ttk.Frame):
             self._server_proc = None
             messagebox.showerror("启动失败", f"无法启动服务器：{exc}")
             return
-        self._auto_started = False
         self.btn_receive.configure(text="开始接收", state="disabled")
         self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="normal")
@@ -362,7 +334,6 @@ class HostPanel(ttk.Frame):
         if self.server.running:
             self.stop_listen()
         self.var_mode.set(MODE_SERVE)
-        self._auto_started = False
         self.start_listen(serve=True)
         if self.server.running:
             self.app.show_banner("已进入散场回传，队友可以拉取存档", "ok")
@@ -441,16 +412,8 @@ class HostPanel(ttk.Frame):
         if event.get("kind") == "upload":
             count = sum(1 for iid in self._team.values()
                         if self.tree.item(iid, "values")[1] == "已上传")
-            self.lbl_team.configure(text=f"已收 {count} 份 / 预期 {self.var_expected.get()} 份")
+            self.lbl_team.configure(text=f"已收 {count} 份")
             self.app.show_banner(f"已接收 {nick}，等待其他队友或启动服务器", "ok")
-            if self.var_auto.get() and not self._auto_started:
-                try:
-                    expected = max(1, int(self.var_expected.get()))
-                except ValueError:
-                    expected = 1
-                if count >= expected:
-                    self._auto_started = True
-                    self.root.after(500, self.start_server)
         else:
             self.app.show_banner(f"已回传 {nick}，可以关闭程序", "ok")
 

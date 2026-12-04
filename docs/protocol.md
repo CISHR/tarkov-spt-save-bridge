@@ -128,7 +128,7 @@ HMAC-SHA256(key = connect_code, msg = f"{nonce}|{action}|{profile_id}")
 - 玩家 ID 合法；
 - 本机有对应 `.json`；
 - 本机没有 SPT 服务器在跑；
-- 如果开了「每次回传需确认」，等待主机点「允许」。
+- 回传默认需要主机确认；等待主机点「允许」。
 
 然后发 meta：
 
