@@ -22,7 +22,7 @@ class I18nTest(unittest.TestCase):
         self.assertEqual(i18n.tr("连接码："), "Connection code: ")
 
     def test_dynamic_message_has_no_chinese(self) -> None:
-        text = i18n.tr("端口 64542 无法监听：被占用\n\n常见原因：端口被占用，或隧道映射冲突。")
+        text = i18n.tr("端口 64542 无法监听：拒绝访问")
         self.assertNotRegex(text, r"[\u4e00-\u9fff]")
         self.assertIn("64542", text)
 

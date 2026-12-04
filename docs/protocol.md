@@ -30,7 +30,7 @@
   "v": 2,
   "action": "ping | upload | download",
   "profile_id": "68af12c34d5e6f7a8b9c0d1e",
-  "client_version": "0.2.2"
+  "client_version": "0.2.3"
 }
 ```
 
@@ -42,7 +42,7 @@
   "stage": "challenge",
   "nonce": "32 hex chars",
   "auth_required": true,
-  "server_version": "0.2.2",
+  "server_version": "0.2.3",
   "v": 2
 }
 ```
@@ -81,7 +81,7 @@ HMAC-SHA256(key = connect_code, msg = f"{nonce}|{action}|{profile_id}")
 服务端返回：
 
 ```json
-{"ok": true, "code": "OK", "message": "连通正常", "note": "", "mode": "receive", "v": 2, "server_version": "0.2.2"}
+{"ok": true, "code": "OK", "message": "连通正常", "note": "", "mode": "receive", "v": 2, "server_version": "0.2.3"}
 ```
 
 `mode` 是 `receive`（正在收档）或 `serve`（已散场，可回传）。加入端据此只启用对应按钮。

@@ -400,11 +400,9 @@ EN.update({
         "Enter a valid IPv4 address, such as 127.0.0.1 or 0.0.0.0.",
     "，不需要重复启动。": ", so no restart is needed.",
     " 无法监听：": " could not listen: ",
-    "\n\n常见原因：端口被占用，或隧道映射冲突。":
-        "\n\nCommon causes: the port is in use, or a tunnel mapping conflict.",
+    " 不是本机地址，实际绑定 127.0.0.1；连接信息仍使用 ": " is not a local address; binding 127.0.0.1; connection info still uses ",
     "开始回传": "Serving",
     "端口 ": "Port ",
-    "被占用": "in use",
     "拒绝访问": "access denied",
     "系统找不到指定的文件": "the system cannot find the file specified",
     "系统找不到指定的路径": "the system cannot find the path specified",
@@ -413,7 +411,7 @@ EN.update({
 
 _SHORT_PHRASES = {
     "已收 ", " 份", "本机 ", "玩家：", "ID：", "停止", "覆盖", "新建",
-    "收档", "回传", "未知", "有 ", " 个）", "端口 ", "被占用",
+    "收档", "回传", "未知", "有 ", " 个）", "端口 ",
 }
 
 _PHRASES: tuple[tuple[str, str], ...] = tuple(
