@@ -351,6 +351,8 @@ class TransferServer:
             self.log("info", f"清理残留临时文件 {removed} 个（*.receiving）")
 
     def start(self, port: int = 0, bind_host: str = "127.0.0.1") -> None:
+        if self._running:
+            return
         self._cleanup_leftovers()
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
@@ -364,7 +366,7 @@ class TransferServer:
         self._sock = sock
         self.port = sock.getsockname()[1]
         self._running = True
-        self._thread = threading.Thread(target=self._accept_loop, daemon=True)
+        self._thread = threading.Thread(target=self._accept_loop, args=(sock,), daemon=True)
         self._thread.start()
 
     def stop(self) -> None:
@@ -388,14 +390,23 @@ class TransferServer:
                 pass
         self.port = None
 
-    def _accept_loop(self) -> None:
-        while self._running and self._sock is not None:
+    def _accept_loop(self, listener: socket.socket) -> None:
+        # 只 accept 启动时传进来的这个 socket。停止后立刻重启时，旧线程
+        # 即使刚从 timeout 中醒来，也不会误用新 socket。
+        while self._running and self._sock is listener:
             try:
-                conn, addr = self._sock.accept()
+                conn, addr = listener.accept()
             except socket.timeout:
                 continue
             except OSError:
                 break
+
+            if not self._running or self._sock is not listener:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                continue
 
             if not self._sem.acquire(blocking=False):
                 try:
@@ -416,7 +427,16 @@ class TransferServer:
             conn.settimeout(20.0)
             with self._conn_lock:
                 self._conns.add(conn)
-            threading.Thread(target=self._handle, args=(conn, addr), daemon=True).start()
+            try:
+                threading.Thread(target=self._handle, args=(conn, addr), daemon=True).start()
+            except Exception:
+                with self._conn_lock:
+                    self._conns.discard(conn)
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+                self._sem.release()
 
     def _handle(self, conn: socket.socket, addr) -> None:
         ip = addr[0]
@@ -477,7 +497,7 @@ class TransferServer:
     def _send_error(self, conn: socket.socket, code: str, message: str) -> None:
         try:
             send_frame(conn, {"ok": False, "code": code, "message": message, "v": PROTO_VERSION})
-        except OSError:
+        except Exception:
             pass
 
     def _handle_ping(self, conn: socket.socket, ip: str) -> None:

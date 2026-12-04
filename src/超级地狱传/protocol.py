@@ -46,12 +46,15 @@ def send_frame(sock: socket.socket, header: dict, body: bytes = b"") -> None:
         sock.sendall(body)
 
 
-def recv_frame(sock: socket.socket) -> tuple[dict, bytes]:
+def recv_frame(sock: socket.socket, *, allow_body: bool = False) -> tuple[dict, bytes]:
     hlen, blen = struct.unpack(">II", recv_exact(sock, 8))
     if hlen <= 0 or hlen > MAX_HEADER:
         raise ProtocolError("协议头长度异常")
     if blen > MAX_BODY:
         raise ProtocolError("数据包过大")
+    if blen and not allow_body:
+        # 控制帧不应该带二进制体；直接拒绝，避免恶意长度导致无谓的内存分配。
+        raise ProtocolError("控制帧不应携带数据")
     header = json.loads(recv_exact(sock, hlen).decode("utf-8"))
     if not isinstance(header, dict):
         raise ProtocolError("协议头不是对象")

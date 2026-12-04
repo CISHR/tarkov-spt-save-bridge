@@ -34,6 +34,7 @@ class ClientPanel(ttk.Frame):
         self._busy = False
         self._cancel = threading.Event()
         self._ready = False
+        self._refresh_job: str | None = None
 
         self._build()
         self._load()
@@ -54,7 +55,7 @@ class ClientPanel(ttk.Frame):
         self.var_dir = tk.StringVar()
         self.ent_dir = ttk.Entry(row, textvariable=self.var_dir)
         self.ent_dir.pack(side="left", fill="x", expand=True, padx=(8, 6))
-        self.var_dir.trace_add("write", lambda *_: self.refresh_profiles())
+        self.var_dir.trace_add("write", lambda *_: self._schedule_refresh())
         ttk.Button(row, text="浏览…", width=8, command=self._browse_dir).pack(side="left")
         ttk.Button(row, text="打开", width=6, command=lambda: open_folder(self.var_dir.get().strip())).pack(
             side="left", padx=(6, 0))
@@ -200,7 +201,39 @@ class ClientPanel(ttk.Frame):
             self._sync()
 
     # ---------------- 存档
+    def _schedule_refresh(self) -> None:
+        """输入目录时延迟扫描，避免每敲一个字符都读一遍目录。"""
+        if not self._ready or not self._alive:
+            return
+        if self._refresh_job is not None:
+            try:
+                self.root.after_cancel(self._refresh_job)
+            except Exception:
+                pass
+        self._refresh_job = self.root.after(250, self._run_refresh)
+
+    def _run_refresh(self) -> None:
+        self._refresh_job = None
+        if self._alive:
+            self.refresh_profiles()
+
     def refresh_profiles(self) -> None:
+        if not self._alive:
+            return
+        if self._refresh_job is not None:
+            try:
+                self.root.after_cancel(self._refresh_job)
+            except Exception:
+                pass
+            self._refresh_job = None
+
+        # 刷新会重建标签（含修改时间），先记住 profile_id，避免下载完成后
+        # 标签变化把选择悄悄切到列表第一项。
+        current_id = ""
+        current = self._selected()
+        if current is not None:
+            current_id = current.profile_id
+
         directory = self.var_dir.get().strip().strip('"')
         items, skipped = scan_profiles(directory)
         self._profiles = {}
@@ -211,8 +244,13 @@ class ClientPanel(ttk.Frame):
             self._profiles[label] = item
         self.cmb_profile.configure(values=labels)
         if labels:
-            if self.var_profile.get() not in labels:
-                self.var_profile.set(labels[0])
+            chosen = labels[0]
+            if current_id:
+                for label, item in self._profiles.items():
+                    if item.profile_id == current_id:
+                        chosen = label
+                        break
+            self.var_profile.set(chosen)
             self._profile_changed()
         else:
             self.var_profile.set("")
@@ -247,21 +285,24 @@ class ClientPanel(ttk.Frame):
         self._sync()
         try:
             port = int(self.var_port.get().strip())
+            if not 1 <= port <= 65535:
+                raise ValueError
         except ValueError:
-            messagebox.showwarning("端口有误", "端口必须是数字。")
+            messagebox.showwarning("端口有误", "端口必须是 1-65535 之间的数字。")
             return
         ip = self.var_ip.get().strip()
         if not ip:
             messagebox.showwarning("地址为空", "请填写服务器 IP 或域名。")
             return
         token = self._ping_token
+        code = self._current_code()
         self.btn_test.configure(state="disabled")
         self.lamp.set("wait")
         self.lbl_status.configure(text="正在测试连通…", foreground="#b45309")
         self.log("info", f"开始测试连通 {ip}:{port}（仅探测，不传输存档）")
 
         def work() -> None:
-            result = transfer_ping(ip, port, self._current_code())
+            result = transfer_ping(ip, port, code)
             self._q.put(("ping", token, result))
 
         threading.Thread(target=work, daemon=True).start()
@@ -302,7 +343,17 @@ class ClientPanel(ttk.Frame):
                                    f"检测到 {hit}。请完全退出游戏后再上传，避免存档写一半。")
             return
         self._sync()
-        target = f"{self.var_ip.get().strip()}:{self.var_port.get().strip()}"
+        ip = self.var_ip.get().strip()
+        port_text = self.var_port.get().strip()
+        code = self._current_code()
+        try:
+            port = int(port_text)
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("端口有误", "端口必须是 1-65535 之间的数字。")
+            return
+        target = f"{ip}:{port_text}"
         if not UploadConfirmDialog(self.root, item, target).show():
             return
 
@@ -316,8 +367,7 @@ class ClientPanel(ttk.Frame):
         def work() -> None:
             try:
                 result = transfer_upload(
-                    self.var_ip.get().strip(), int(self.var_port.get().strip()),
-                    self._current_code(), item.path, item.profile_id,
+                    ip, port, code, item.path, item.profile_id,
                     progress=progress, cancelled=self._cancel,
                 )
             except Exception as exc:
@@ -359,25 +409,29 @@ class ClientPanel(ttk.Frame):
                                    f"检测到 {hit}。请完全退出游戏后再拉取，避免覆盖正在使用的存档。")
             return
         self._sync()
+        ip = self.var_ip.get().strip()
+        port_text = self.var_port.get().strip()
+        code = self._current_code()
+        directory = self.var_dir.get().strip().strip('"')
+        try:
+            port = int(port_text)
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("端口有误", "端口必须是 1-65535 之间的数字。")
+            return
+        local_path = os.path.join(directory, item.profile_id + ".json")
+
         self._set_busy(True)
         self.progress.configure(value=0, maximum=100)
         self.log("info", f"请求回传 {item.profile_id}，正在获取主机元信息…")
 
         def confirm_meta(meta: dict) -> bool:
-            local_path = os.path.join(self.var_dir.get().strip(), item.profile_id + ".json")
-            local = read_profile(local_path) if os.path.isfile(local_path) else None
             result: dict[str, bool] = {}
             done = threading.Event()
-
-            def ask() -> None:
-                try:
-                    result["ok"] = DownloadConfirmDialog(
-                        self.root, item.profile_id, local, meta
-                    ).show() is True
-                finally:
-                    done.set()
-
-            self.root.after(0, ask)
+            # 读本地旧档和弹窗分开：读文件留在工作线程，Tk 对话框只回 UI 线程。
+            local = read_profile(local_path) if os.path.isfile(local_path) else None
+            self._q.put(("confirm_meta", local, item.profile_id, meta, done, result))
             if not done.wait(180):
                 return False
             return bool(result.get("ok"))
@@ -388,9 +442,8 @@ class ClientPanel(ttk.Frame):
         def work() -> None:
             try:
                 result = transfer_download(
-                    self.var_ip.get().strip(), int(self.var_port.get().strip()),
-                    self._current_code(), item.profile_id,
-                    self.var_dir.get().strip(), progress=progress,
+                    ip, port, code, item.profile_id, directory,
+                    progress=progress,
                     cancelled=self._cancel, confirm_meta=confirm_meta, make_backup=True,
                 )
             except Exception as exc:
@@ -398,6 +451,17 @@ class ClientPanel(ttk.Frame):
             self._q.put(("download_done", result, item))
 
         threading.Thread(target=work, daemon=True).start()
+
+    def _handle_confirm_meta(self, local: ProfileInfo | None, profile_id: str, meta: dict,
+                             done: threading.Event, result: dict[str, bool]) -> None:
+        try:
+            result["ok"] = DownloadConfirmDialog(
+                self.root, profile_id, local, meta
+            ).show() is True
+        except Exception:
+            result["ok"] = False
+        finally:
+            done.set()
 
     def _download_done(self, result, item: ProfileInfo) -> None:
         self._set_busy(False)
@@ -457,22 +521,31 @@ class ClientPanel(ttk.Frame):
 
     # ---------------- 线程 → UI
     def _drain(self) -> None:
-        try:
-            while True:
+        while True:
+            try:
                 kind, *payload = self._q.get_nowait()
+            except queue.Empty:
+                break
+            try:
                 if kind == "ping":
                     self._apply_ping(*payload)
                 elif kind == "progress":
                     done, total = payload
                     self.progress.configure(maximum=max(total, 1), value=done)
+                elif kind == "confirm_meta":
+                    self._handle_confirm_meta(*payload)
                 elif kind == "upload_done":
                     self._upload_done(*payload)
                 elif kind == "download_done":
                     self._download_done(*payload)
                 elif kind == "log":
                     self.log(*payload)
-        except queue.Empty:
-            pass
+            except Exception as exc:
+                # 单个界面事件失败不能终止轮询，否则忙碌状态会永久卡住。
+                try:
+                    self.log("err", f"界面处理异常：{exc}")
+                except Exception:
+                    pass
         if self._alive:
             self.root.after(80, self._drain)
 
@@ -493,6 +566,12 @@ class ClientPanel(ttk.Frame):
 
     def shutdown(self) -> None:
         self._alive = False
+        if self._refresh_job is not None:
+            try:
+                self.root.after_cancel(self._refresh_job)
+            except Exception:
+                pass
+            self._refresh_job = None
         self._sync()
         try:
             save_config(self.cfg)

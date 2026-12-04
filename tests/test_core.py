@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import json
 import os
+import socket
+import struct
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from 超级地狱传.protocol import ProtocolError, recv_frame  # noqa: E402
 from 超级地狱传.transfer import (  # noqa: E402
     MODE_RECEIVE,
     MODE_SERVE,
@@ -69,6 +72,24 @@ class TransferTest(unittest.TestCase):
     def read_json(self, path: str) -> dict:
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
+
+    def test_control_frame_with_body_rejected(self) -> None:
+        left, right = socket.socketpair()
+        try:
+            header = b'{"type":"x"}'
+            left.sendall(struct.pack(">II", len(header), 1) + header + b"x")
+            with self.assertRaises(ProtocolError):
+                recv_frame(right)
+        finally:
+            left.close()
+            right.close()
+
+    def test_restart_after_stop(self) -> None:
+        server = self.start(MODE_RECEIVE)
+        server.stop()
+        server.start(0, "127.0.0.1")
+        self.assertTrue(server.running)
+        self.assertTrue(ping("127.0.0.1", server.port, CODE).ok)
 
     def test_ping_and_wrong_code(self) -> None:
         server = self.start(MODE_RECEIVE)

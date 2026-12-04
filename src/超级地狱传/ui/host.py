@@ -27,12 +27,15 @@ class HostPanel(ttk.Frame):
         self._alive = True
         self._server_proc: subprocess.Popen | None = None
         self._team: dict[str, str] = {}
-        self.var_mode = tk.StringVar(value=MODE_RECEIVE)
+        self._mode = MODE_RECEIVE
+        # 网络线程只读这些普通字段，绝不直接访问 Tk 变量。
+        self._profile_dir_snapshot = ""
+        self._code_snapshot = ""
 
         self.server = TransferServer(
-            get_profile_dir=lambda: self.var_dir.get().strip(),
-            get_code=self._current_code,
-            get_mode=lambda: self.var_mode.get(),
+            get_profile_dir=lambda: self._profile_dir_snapshot,
+            get_code=lambda: self._code_snapshot,
+            get_mode=lambda: self._mode,
             log=self._log_threadsafe,
             on_event=self._event_threadsafe,
             ask_download=self._ask_download,
@@ -89,6 +92,8 @@ class HostPanel(ttk.Frame):
         self.ent_code.pack(side="left", padx=(8, 6))
         ttk.Button(self.code_inner, text="复制", width=6, command=self._copy_code).pack(side="left", padx=(8, 0))
         ttk.Button(self.code_inner, text="换一个", width=8, command=self._regen_code).pack(side="left", padx=(6, 0))
+        for var in (self.var_dir, self.var_code, self.var_auth):
+            var.trace_add("write", lambda *_: self._snapshot_server_state())
 
         # 控制
         box2 = ttk.LabelFrame(outer, text=" 运行状态 ", padding=10)
@@ -148,6 +153,11 @@ class HostPanel(ttk.Frame):
             self.txt.tag_configure(tag, foreground=color)
 
     # ---------------- 配置
+    def _snapshot_server_state(self) -> None:
+        """只在 UI 线程调用；网络线程通过普通字段读取快照。"""
+        self._profile_dir_snapshot = self.var_dir.get().strip()
+        self._code_snapshot = self.var_code.get().strip() if self.var_auth.get() else ""
+
     def _load(self) -> None:
         cfg = self.cfg
         self.var_dir.set(cfg.host_profile_dir)
@@ -163,7 +173,8 @@ class HostPanel(ttk.Frame):
         self.var_code.set(cfg.connect_code)
         self.var_server.set(cfg.server_path)
         self._toggle_auth()
-        self.var_mode.set(MODE_RECEIVE)
+        self._mode = MODE_RECEIVE
+        self._snapshot_server_state()
 
     def _sync(self) -> None:
         cfg = self.cfg
@@ -176,6 +187,7 @@ class HostPanel(ttk.Frame):
         if cfg.auth_enabled and not cfg.connect_code:
             ensure_host_code(cfg)
             self.var_code.set(cfg.connect_code)
+        self._snapshot_server_state()
 
     # ---------------- 小动作
     def _toggle_auth(self) -> None:
@@ -224,9 +236,6 @@ class HostPanel(ttk.Frame):
             self.var_server.set(os.path.normpath(path))
             self._sync()
 
-    def _current_code(self) -> str:
-        return self.var_code.get().strip() if self.var_auth.get() else ""
-
     # ---------------- 监听
     def toggle_receive(self) -> None:
         if self.server.running:
@@ -237,7 +246,7 @@ class HostPanel(ttk.Frame):
     def start_listen(self, *, serve: bool = False) -> None:
         if self.server.running:
             return
-        self.var_mode.set(MODE_SERVE if serve else MODE_RECEIVE)
+        self._mode = MODE_SERVE if serve else MODE_RECEIVE
         self._sync()
         try:
             port = int(self.var_port.get().strip())
@@ -273,7 +282,7 @@ class HostPanel(ttk.Frame):
         self.ent_port.configure(state="disabled")
         self.ent_ip.configure(state="disabled")
         self.lamp.set("ok")
-        mode = "收档" if self.var_mode.get() == MODE_RECEIVE else "回传"
+        mode = "收档" if self._mode == MODE_RECEIVE else "回传"
         self.lbl_status.configure(text=f"{'回传中' if serve else '接收中'} · {bind}:{port} · {mode}", foreground="#15803d")
         if serve:
             self.btn_start_server.configure(state="disabled")
@@ -291,9 +300,10 @@ class HostPanel(ttk.Frame):
         if not self.server.running:
             return
         port = self.server.port
-        was_serve = self.var_mode.get() == MODE_SERVE
+        was_serve = self._mode == MODE_SERVE
         self.server.stop()
-        self.var_mode.set(MODE_RECEIVE)
+        self._mode = MODE_RECEIVE
+        self._snapshot_server_state()
         self.btn_receive.configure(text="开始接收", state="normal")
         self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="disabled")
@@ -312,9 +322,10 @@ class HostPanel(ttk.Frame):
         if hit:
             messagebox.showinfo("服务器已在运行", f"检测到 {hit}，不需要重复启动。")
             return
-        self.var_mode.set(MODE_RECEIVE)
+        self._mode = MODE_RECEIVE
         if self.server.running:
             self.stop_listen()
+        self._sync()
         try:
             cwd = os.path.dirname(path)
             flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
@@ -349,7 +360,7 @@ class HostPanel(ttk.Frame):
             return
         if self.server.running:
             self.stop_listen()
-        self.var_mode.set(MODE_SERVE)
+        self._mode = MODE_SERVE
         self.start_listen(serve=True)
         if self.server.running:
             self.app.show_banner("已进入散场回传，队友可以拉取存档", "ok")
@@ -388,15 +399,24 @@ class HostPanel(ttk.Frame):
         self._q.put(("event", event))
 
     def _drain(self) -> None:
-        try:
-            while True:
+        while True:
+            try:
                 kind, payload = self._q.get_nowait()
+            except queue.Empty:
+                break
+            try:
                 if kind == "log":
                     self.log(*payload)
-                else:
+                elif kind == "event":
                     self._apply_event(payload)
-        except queue.Empty:
-            pass
+                elif kind == "ask_download":
+                    self._show_download_prompt(*payload)
+            except Exception as exc:
+                # 单个界面事件失败不能终止轮询，否则忙碌状态/弹窗会永久卡住。
+                try:
+                    self.log("err", f"界面处理异常：{exc}")
+                except Exception:
+                    pass
         if self._alive:
             self.root.after(80, self._drain)
 
@@ -444,23 +464,28 @@ class HostPanel(ttk.Frame):
         return "-"
 
     def _ask_download(self, info: dict) -> bool:
+        if not self._alive:
+            return False
         result: dict[str, bool] = {}
         done = threading.Event()
-
-        def ask() -> None:
-            try:
-                result["ok"] = messagebox.askyesno(
-                    "回传请求",
-                    f"{info.get('ip')} 请求拉取玩家 {info.get('profile_id')} 的存档\n"
-                    f"大小：{fmt_size(int(info.get('size') or 0))}\n\n是否允许？",
-                )
-            finally:
-                done.set()
-
-        self.root.after(0, ask)
+        # 弹窗必须回到 UI 线程创建；网络线程只等待结果。
+        self._q.put(("ask_download", (info, done, result)))
         if not done.wait(120):
             return False
         return bool(result.get("ok"))
+
+    def _show_download_prompt(self, info: dict, done: threading.Event,
+                              result: dict[str, bool]) -> None:
+        try:
+            result["ok"] = messagebox.askyesno(
+                "回传请求",
+                f"{info.get('ip')} 请求拉取玩家 {info.get('profile_id')} 的存档\n"
+                f"大小：{fmt_size(int(info.get('size') or 0))}\n\n是否允许？",
+            )
+        except Exception:
+            result["ok"] = False
+        finally:
+            done.set()
 
     # ---------------- 生命周期
     def busy(self) -> bool:
