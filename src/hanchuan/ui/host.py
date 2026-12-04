@@ -74,18 +74,22 @@ class HostPanel(ttk.Frame):
 
         row3 = ttk.Frame(box)
         row3.pack(fill="x", pady=(8, 0))
+        row3.columnconfigure(1, weight=1)
+        row3.rowconfigure(0, minsize=32)
         self.var_auth = tk.BooleanVar(value=True)
         self.sw_auth = ToggleSwitch(row3, text="使用连接码", variable=self.var_auth,
                                     command=self._toggle_auth)
-        self.sw_auth.pack(side="left")
+        self.sw_auth.grid(row=0, column=0, sticky="w")
         self.code_row = ttk.Frame(row3)
-        self.code_row.pack(side="left", padx=(12, 0))
-        ttk.Label(self.code_row, text="连接码").pack(side="left")
+        self.code_row.grid(row=0, column=1, sticky="w", padx=(12, 0))
+        self.code_inner = ttk.Frame(self.code_row)
+        self.code_inner.pack(anchor="w")
+        ttk.Label(self.code_inner, text="连接码").pack(side="left")
         self.var_code = tk.StringVar()
-        self.ent_code = ttk.Entry(self.code_row, textvariable=self.var_code, width=10)
+        self.ent_code = ttk.Entry(self.code_inner, textvariable=self.var_code, width=10)
         self.ent_code.pack(side="left", padx=(8, 6))
-        ttk.Button(self.code_row, text="复制", width=6, command=self._copy_code).pack(side="left", padx=(8, 0))
-        ttk.Button(self.code_row, text="换一个", width=8, command=self._regen_code).pack(side="left", padx=(6, 0))
+        ttk.Button(self.code_inner, text="复制", width=6, command=self._copy_code).pack(side="left", padx=(8, 0))
+        ttk.Button(self.code_inner, text="换一个", width=8, command=self._regen_code).pack(side="left", padx=(6, 0))
 
         # 控制
         box2 = ttk.LabelFrame(outer, text=" 运行状态 ", padding=10)
@@ -180,12 +184,12 @@ class HostPanel(ttk.Frame):
     def _toggle_auth(self) -> None:
         enabled = bool(self.var_auth.get())
         if enabled:
-            self.code_row.pack(side="left", padx=(12, 0))
+            self.code_inner.pack()
             self.ent_code.configure(state="normal")
             if not self.var_code.get().strip():
                 self._regen_code()
         else:
-            self.code_row.pack_forget()
+            self.code_inner.pack_forget()
             self.ent_code.configure(state="disabled")
         self._sync()
 
