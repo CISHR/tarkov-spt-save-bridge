@@ -1,0 +1,53 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安装 PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: 构建单文件 exe
+        shell: pwsh
+        run: ./build.ps1 -Python python
+
+      - name: 生成校验文件
+        shell: pwsh
+        run: |
+          $exe = "dist\超级地狱传.exe"
+          $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          "$hash  超级地狱传.exe" | Out-File -Encoding utf8NoBOM "dist\SHA256SUMS.txt"
+          Get-Content "dist\SHA256SUMS.txt"
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: super-hell-save-bridge-windows
+          path: |
+            dist/超级地狱传.exe
+            dist/SHA256SUMS.txt
+
+      - name: 发布 Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/超级地狱传.exe
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

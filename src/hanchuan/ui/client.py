@@ -1,0 +1,475 @@
+# -*- coding: utf-8 -*-
+"""加入端面板：上传自己的存档、散场后拉回。"""
+
+from __future__ import annotations
+
+import os
+import queue
+import subprocess
+import threading
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+from .. import winproc
+from ..config import Config, save_config
+from ..profiles import ProfileInfo, read_profile, scan_profiles
+from ..transfer import download as transfer_download
+from ..transfer import ping as transfer_ping
+from ..transfer import upload as transfer_upload
+from .dialogs import DownloadConfirmDialog, UploadConfirmDialog
+from .widgets import Lamp, fmt_size, open_folder
+
+
+class ClientPanel(ttk.Frame):
+    def __init__(self, master, app):
+        super().__init__(master)
+        self.app = app
+        self.root = app.root
+        self.cfg: Config = app.cfg
+        self._q: queue.Queue = queue.Queue()
+        self._alive = True
+        self._ping_token = 0
+        self._ping_ok = False
+        self._profiles: dict[str, ProfileInfo] = {}
+        self._busy = False
+        self._cancel = threading.Event()
+
+        self._build()
+        self._load()
+        self.root.after(80, self._drain)
+
+    # ---------------- UI
+    def _build(self) -> None:
+        outer = ttk.Frame(self, padding=14)
+        outer.pack(fill="both", expand=True)
+
+        top = ttk.Frame(outer)
+        top.pack(fill="x")
+        ttk.Label(top, text="加入端", font=("Microsoft YaHei UI", 15, "bold")).pack(side="left")
+        ttk.Label(top, text="连朋友的服务器：开局上传，散场拉回",
+                  foreground="#6b7280").pack(side="left", padx=(10, 0))
+
+        # 存档
+        box1 = ttk.LabelFrame(outer, text=" 1. 我的存档 ", padding=10)
+        box1.pack(fill="x", pady=(10, 0))
+        row = ttk.Frame(box1)
+        row.pack(fill="x")
+        ttk.Label(row, text="存档目录").pack(side="left")
+        self.var_dir = tk.StringVar()
+        self.ent_dir = ttk.Entry(row, textvariable=self.var_dir)
+        self.ent_dir.pack(side="left", fill="x", expand=True, padx=(8, 6))
+        self.var_dir.trace_add("write", lambda *_: self.refresh_profiles())
+        ttk.Button(row, text="浏览…", width=8, command=self._browse_dir).pack(side="left")
+        ttk.Button(row, text="打开", width=6, command=lambda: open_folder(self.var_dir.get().strip())).pack(
+            side="left", padx=(6, 0))
+
+        row2 = ttk.Frame(box1)
+        row2.pack(fill="x", pady=(8, 0))
+        ttk.Label(row2, text="存档文件").pack(side="left")
+        self.var_profile = tk.StringVar()
+        self.cmb_profile = ttk.Combobox(row2, textvariable=self.var_profile, state="readonly")
+        self.cmb_profile.pack(side="left", fill="x", expand=True, padx=(8, 6))
+        self.cmb_profile.bind("<<ComboboxSelected>>", lambda _e: self._profile_changed())
+        ttk.Button(row2, text="刷新", width=8, command=self.refresh_profiles).pack(side="left")
+        self.lbl_profile = ttk.Label(box1, text="未识别到存档文件", foreground="#6b7280")
+        self.lbl_profile.pack(anchor="w", pady=(6, 0))
+
+        # 连接
+        box2 = ttk.LabelFrame(outer, text=" 2. 主机连接 ", padding=10)
+        box2.pack(fill="x", pady=(10, 0))
+        grid = ttk.Frame(box2)
+        grid.pack(fill="x")
+        ttk.Label(grid, text="服务器 IP").grid(row=0, column=0, sticky="w")
+        self.var_ip = tk.StringVar()
+        self.ent_ip = ttk.Entry(grid, textvariable=self.var_ip, width=24)
+        self.ent_ip.grid(row=0, column=1, sticky="w", padx=(8, 16))
+        ttk.Label(grid, text="端口").grid(row=0, column=2, sticky="w")
+        self.var_port = tk.StringVar()
+        self.ent_port = ttk.Entry(grid, textvariable=self.var_port, width=8)
+        self.ent_port.grid(row=0, column=3, sticky="w", padx=(8, 16))
+        ttk.Label(grid, text="连接码").grid(row=0, column=4, sticky="w")
+        self.var_code = tk.StringVar()
+        self.ent_code = ttk.Entry(grid, textvariable=self.var_code, width=10, show="•")
+        self.ent_code.grid(row=0, column=5, sticky="w", padx=(8, 4))
+        self.var_show = tk.BooleanVar(value=False)
+        ttk.Checkbutton(grid, text="显示", variable=self.var_show,
+                        command=self._toggle_show).grid(row=0, column=6, sticky="w")
+
+        for var in (self.var_ip, self.var_port, self.var_code):
+            var.trace_add("write", lambda *_: self.invalidate_ping())
+
+        # 操作
+        box3 = ttk.LabelFrame(outer, text=" 3. 同步 ", padding=10)
+        box3.pack(fill="x", pady=(10, 0))
+        row4 = ttk.Frame(box3)
+        row4.pack(fill="x")
+        self.btn_test = ttk.Button(row4, text="测试连通", width=12, command=self.test_conn)
+        self.btn_test.pack(side="left")
+        self.btn_upload = ttk.Button(row4, text="上传存档（开局前）", width=18,
+                                     command=self.upload, state="disabled")
+        self.btn_upload.pack(side="left", padx=(8, 6))
+        self.btn_download = ttk.Button(row4, text="拉取存档（散场后）", width=18,
+                                       command=self.download, state="disabled")
+        self.btn_download.pack(side="left")
+        self.btn_cancel = ttk.Button(row4, text="取消", width=6, command=self.cancel,
+                                     state="disabled")
+        self.btn_cancel.pack(side="left", padx=(8, 0))
+
+        row5 = ttk.Frame(box3)
+        row5.pack(fill="x", pady=(8, 0))
+        self.lamp = Lamp(row5)
+        self.lamp.pack(side="left", padx=(2, 6))
+        self.lbl_status = ttk.Label(row5, text="尚未检测连通", foreground="#6b7280")
+        self.lbl_status.pack(side="left")
+        self.progress = ttk.Progressbar(row5, mode="determinate", length=220)
+        self.progress.pack(side="right")
+
+        # 启动器
+        box4 = ttk.LabelFrame(outer, text=" 4. 启动器（可选） ", padding=10)
+        box4.pack(fill="x", pady=(10, 0))
+        row6 = ttk.Frame(box4)
+        row6.pack(fill="x")
+        ttk.Label(row6, text="启动器路径").pack(side="left")
+        self.var_launcher = tk.StringVar()
+        self.ent_launcher = ttk.Entry(row6, textvariable=self.var_launcher)
+        self.ent_launcher.pack(side="left", fill="x", expand=True, padx=(8, 6))
+        ttk.Button(row6, text="浏览…", width=8, command=self._browse_launcher).pack(side="left")
+        ttk.Button(row6, text="打开", width=6, command=self._open_launcher).pack(side="left", padx=(6, 0))
+        self.var_auto_launch = tk.BooleanVar(value=False)
+        ttk.Checkbutton(row6, text="成功后打开启动器", variable=self.var_auto_launch).pack(
+            side="left", padx=(10, 0))
+
+        # 日志
+        ttk.Label(outer, text="日志").pack(anchor="w", pady=(10, 4))
+        self.txt = tk.Text(outer, height=5, state="disabled", font=("Consolas", 9),
+                           background="#111827", foreground="#d1d5db", relief="flat")
+        self.txt.pack(fill="both", expand=True)
+        for tag, color in (("info", "#d1d5db"), ("ok", "#86efac"), ("warn", "#fbbf24"), ("err", "#fca5a5")):
+            self.txt.tag_configure(tag, foreground=color)
+
+    # ---------------- 配置
+    def _load(self) -> None:
+        cfg = self.cfg
+        self.var_dir.set(cfg.client_profile_dir)
+        self.var_ip.set(cfg.server_ip)
+        self.var_port.set(cfg.server_port)
+        self.var_code.set(cfg.connect_code)
+        self.var_launcher.set(cfg.launcher_path)
+        self.var_auto_launch.set(cfg.auto_open_launcher)
+        self._toggle_show()
+        self.refresh_profiles()
+
+    def _sync(self) -> None:
+        cfg = self.cfg
+        cfg.client_profile_dir = self.var_dir.get().strip()
+        cfg.server_ip = self.var_ip.get().strip() or "127.0.0.1"
+        cfg.server_port = self.var_port.get().strip() or "64542"
+        cfg.connect_code = self.var_code.get().strip()
+        cfg.launcher_path = self.var_launcher.get().strip()
+        cfg.auto_open_launcher = bool(self.var_auto_launch.get())
+
+    def _toggle_show(self) -> None:
+        self.ent_code.configure(show="" if self.var_show.get() else "•")
+
+    def _browse_dir(self) -> None:
+        path = filedialog.askdirectory(title="选择 SPT 存档目录（...\\user\\profiles）",
+                                       initialdir=self.var_dir.get() or None)
+        if path:
+            self.var_dir.set(os.path.normpath(path))
+
+    def _browse_launcher(self) -> None:
+        path = filedialog.askopenfilename(title="选择 SPT.Launcher.exe",
+                                          filetypes=[("可执行文件", "*.exe"), ("所有文件", "*.*")])
+        if path:
+            self.var_launcher.set(os.path.normpath(path))
+            self._sync()
+
+    # ---------------- 存档
+    def refresh_profiles(self) -> None:
+        directory = self.var_dir.get().strip().strip('"')
+        items, skipped = scan_profiles(directory)
+        self._profiles = {}
+        labels = []
+        for item in items:
+            label = f"{item.nickname or '未命名'} · {item.profile_id} · {fmt_size(item.size)} · {item.mtime_text}"
+            labels.append(label)
+            self._profiles[label] = item
+        self.cmb_profile.configure(values=labels)
+        if labels:
+            if self.var_profile.get() not in labels:
+                self.var_profile.set(labels[0])
+            self._profile_changed()
+        else:
+            self.var_profile.set("")
+            self.lbl_profile.configure(text="未识别到存档文件" + (f"（跳过 {skipped} 个）" if skipped else ""))
+        if skipped and labels:
+            self.log("warn", f"有 {skipped} 个文件不是合法存档，已跳过")
+
+    def _profile_changed(self) -> None:
+        item = self._profiles.get(self.var_profile.get())
+        if item:
+            self.lbl_profile.configure(
+                text=f"玩家：{item.nickname or '未命名'} · ID：{item.profile_id} · {fmt_size(item.size)} · 最后修改 {item.mtime_text}"
+            )
+            self.cfg.last_profile = item.profile_id
+
+    def _selected(self) -> ProfileInfo | None:
+        return self._profiles.get(self.var_profile.get())
+
+    # ---------------- 连通
+    def invalidate_ping(self) -> None:
+        self._ping_token += 1
+        self._ping_ok = False
+        self.btn_upload.configure(state="disabled")
+        self.btn_download.configure(state="disabled")
+        self.lamp.set("off")
+        self.lbl_status.configure(text="连接参数已改变，请重新测试", foreground="#6b7280")
+
+    def test_conn(self) -> None:
+        self._sync()
+        try:
+            port = int(self.var_port.get().strip())
+        except ValueError:
+            messagebox.showwarning("端口有误", "端口必须是数字。")
+            return
+        ip = self.var_ip.get().strip()
+        if not ip:
+            messagebox.showwarning("地址为空", "请填写服务器 IP 或域名。")
+            return
+        token = self._ping_token
+        self.btn_test.configure(state="disabled")
+        self.lamp.set("wait")
+        self.lbl_status.configure(text="正在测试连通…", foreground="#b45309")
+        self.log("info", f"开始测试连通 {ip}:{port}（仅探测，不传输存档）")
+
+        def work() -> None:
+            result = transfer_ping(ip, port, self.var_code.get().strip())
+            self._q.put(("ping", token, result))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _apply_ping(self, token: int, result) -> None:
+        if token != self._ping_token:
+            return
+        self.btn_test.configure(state="normal")
+        if result.ok:
+            self._ping_ok = True
+            self.btn_upload.configure(state="normal")
+            self.btn_download.configure(state="normal")
+            self.lamp.set("ok")
+            note = result.data.get("note") or ""
+            self.lbl_status.configure(text="连通正常" + (" · " + note if note else ""),
+                                      foreground="#15803d")
+            self.log("ok", "连通正常" + ("；" + note if note else ""))
+            self.app.show_banner("连通正常，可以上传或拉取", "ok")
+        else:
+            self._ping_ok = False
+            self.btn_upload.configure(state="disabled")
+            self.btn_download.configure(state="disabled")
+            self.lamp.set("bad")
+            self.lbl_status.configure(text=f"连通失败：{result.message}", foreground="#b91c1c")
+            self.log("err", f"连通失败：{result.message}")
+
+    # ---------------- 上传
+    def upload(self) -> None:
+        if not self._ping_ok:
+            return
+        item = self._selected()
+        if not item:
+            messagebox.showwarning("没有存档", "请先选择要上传的存档文件。")
+            return
+        hit = winproc.game_running()
+        if hit:
+            messagebox.showwarning("游戏还在运行",
+                                   f"检测到 {hit}。请完全退出游戏后再上传，避免存档写一半。")
+            return
+        self._sync()
+        target = f"{self.var_ip.get().strip()}:{self.var_port.get().strip()}"
+        if not UploadConfirmDialog(self.root, item, target).show():
+            return
+
+        self._set_busy(True)
+        self.progress.configure(value=0, maximum=100)
+        self.log("info", f"开始上传 {item.profile_id}（{fmt_size(item.size)}）")
+
+        def progress(done: int, total: int) -> None:
+            self._q.put(("progress", done, total))
+
+        def work() -> None:
+            result = transfer_upload(
+                self.var_ip.get().strip(), int(self.var_port.get().strip()),
+                self.var_code.get().strip(), item.path, item.profile_id,
+                progress=progress, cancelled=self._cancel,
+            )
+            self._q.put(("upload_done", result, item))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _upload_done(self, result, item: ProfileInfo) -> None:
+        self._set_busy(False)
+        if result.ok:
+            self.progress.configure(value=100)
+            self.lamp.set("ok")
+            self.lbl_status.configure(text="上传成功", foreground="#15803d")
+            self.log("ok", f"上传成功：{item.profile_id}（{result.data.get('action', '')}）")
+            self.app.show_banner("上传成功，通知主机启动服务器", "ok")
+            messagebox.showinfo("上传成功", "存档已上传并校验通过。\n\n通知主机：等队友到齐后再启动 FIKA。")
+            self._maybe_open_launcher()
+        else:
+            self.lamp.set("bad")
+            self.lbl_status.configure(text=f"上传失败：{result.message}", foreground="#b91c1c")
+            self.log("err", f"上传失败：{result.message}")
+            messagebox.showerror("上传失败", result.message or "未知错误")
+
+    # ---------------- 拉取
+    def download(self) -> None:
+        if not self._ping_ok:
+            return
+        item = self._selected()
+        if not item:
+            messagebox.showwarning("没有存档", "请先选择本机对应的玩家存档。")
+            return
+        hit = winproc.game_running()
+        if hit:
+            messagebox.showwarning("游戏还在运行",
+                                   f"检测到 {hit}。请完全退出游戏后再拉取，避免覆盖正在使用的存档。")
+            return
+        self._sync()
+        self._set_busy(True)
+        self.progress.configure(value=0, maximum=100)
+        self.log("info", f"请求回传 {item.profile_id}，正在获取主机元信息…")
+
+        def confirm_meta(meta: dict) -> bool:
+            local_path = os.path.join(self.var_dir.get().strip(), item.profile_id + ".json")
+            local = read_profile(local_path) if os.path.isfile(local_path) else None
+            result: dict[str, bool] = {}
+            done = threading.Event()
+
+            def ask() -> None:
+                try:
+                    result["ok"] = DownloadConfirmDialog(
+                        self.root, item.profile_id, local, meta
+                    ).show() is True
+                finally:
+                    done.set()
+
+            self.root.after(0, ask)
+            if not done.wait(180):
+                return False
+            return bool(result.get("ok"))
+
+        def progress(done: int, total: int) -> None:
+            self._q.put(("progress", done, total))
+
+        def work() -> None:
+            result = transfer_download(
+                self.var_ip.get().strip(), int(self.var_port.get().strip()),
+                self.var_code.get().strip(), item.profile_id,
+                self.var_dir.get().strip(), progress=progress,
+                cancelled=self._cancel, confirm_meta=confirm_meta, make_backup=True,
+            )
+            self._q.put(("download_done", result, item))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _download_done(self, result, item: ProfileInfo) -> None:
+        self._set_busy(False)
+        if result.ok:
+            self.progress.configure(value=100)
+            self.lamp.set("ok")
+            self.lbl_status.configure(text="拉取成功", foreground="#15803d")
+            backup = result.data.get("backup") or ""
+            self.log("ok", f"拉取成功：{item.profile_id}" + (f"，旧档备份到 {os.path.basename(backup)}" if backup else ""))
+            self.app.show_banner("拉取成功，可以单机游玩", "ok")
+            self.refresh_profiles()
+            messagebox.showinfo("拉取成功",
+                                "主机存档已拉回并通过校验。\n"
+                                + (f"本机旧档已备份：{os.path.basename(backup)}\n" if backup else "")
+                                + "\n现在可以离线单机游玩。")
+        elif result.code == "CANCELLED":
+            self.lamp.set("wait")
+            self.lbl_status.configure(text="已取消拉取", foreground="#6b7280")
+            self.log("warn", "已取消拉取")
+        else:
+            self.lamp.set("bad")
+            self.lbl_status.configure(text=f"拉取失败：{result.message}", foreground="#b91c1c")
+            self.log("err", f"拉取失败：{result.message}")
+            messagebox.showerror("拉取失败", result.message or "未知错误")
+
+    # ---------------- 状态
+    def cancel(self) -> None:
+        self._cancel.set()
+        self.log("warn", "正在取消当前传输…")
+
+    def _set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        state = "disabled" if busy else "normal"
+        self.btn_test.configure(state=state)
+        self.btn_upload.configure(state=state if self._ping_ok else "disabled")
+        self.btn_download.configure(state=state if self._ping_ok else "disabled")
+        self.btn_cancel.configure(state="normal" if busy else "disabled")
+        if busy:
+            self._cancel.clear()
+            self.lamp.set("wait")
+
+    def _maybe_open_launcher(self) -> None:
+        if not self.var_auto_launch.get():
+            return
+        self._open_launcher()
+
+    def _open_launcher(self) -> None:
+        path = self.var_launcher.get().strip()
+        if not path or not os.path.isfile(path):
+            messagebox.showwarning("启动器路径无效", "请先选择有效的 SPT.Launcher.exe。")
+            return
+        try:
+            subprocess.Popen([path], cwd=os.path.dirname(path))
+            self.log("info", f"已打开启动器：{path}")
+        except Exception as exc:
+            self.log("err", f"打开启动器失败：{exc}")
+            messagebox.showerror("打开失败", f"无法打开启动器：{exc}")
+
+    # ---------------- 线程 → UI
+    def _drain(self) -> None:
+        try:
+            while True:
+                kind, *payload = self._q.get_nowait()
+                if kind == "ping":
+                    self._apply_ping(*payload)
+                elif kind == "progress":
+                    done, total = payload
+                    self.progress.configure(maximum=max(total, 1), value=done)
+                elif kind == "upload_done":
+                    self._upload_done(*payload)
+                elif kind == "download_done":
+                    self._download_done(*payload)
+                elif kind == "log":
+                    self.log(*payload)
+        except queue.Empty:
+            pass
+        if self._alive:
+            self.root.after(80, self._drain)
+
+    def log(self, level: str, text: str) -> None:
+        import datetime
+        stamp = datetime.datetime.now().strftime("%H:%M:%S")
+        self.txt.configure(state="normal")
+        self.txt.insert("end", f"[{stamp}] {text}\n", level)
+        lines = int(self.txt.index("end-1c").split(".")[0])
+        if lines > 800:
+            self.txt.delete("1.0", f"{lines - 680}.0")
+        self.txt.see("end")
+        self.txt.configure(state="disabled")
+
+    # ---------------- 生命周期
+    def busy(self) -> bool:
+        return self._busy
+
+    def shutdown(self) -> None:
+        self._alive = False
+        self._sync()
+        try:
+            save_config(self.cfg)
+        except Exception:
+            pass
+        self._cancel.set()

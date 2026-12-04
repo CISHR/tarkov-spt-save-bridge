@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+*.egg-info/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# PyInstaller
+build/
+dist/
+*.spec
+*.manifest
+
+# 本工具运行时产物
+config.ini
+*.bak
+*.receiving
+*.log
+
+# 本地历史 / 旧版本，不随公开仓库发布
+legacy/
+docs/images-v0.1/
+
+# 编辑器与系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 发布压缩包
+*.zip
+*.7z

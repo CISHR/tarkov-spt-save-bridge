@@ -1,0 +1,149 @@
+# -*- coding: utf-8 -*-
+"""核心传输测试：不启动 GUI，只用回环地址验证协议与落盘。"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from hanchuan.transfer import (  # noqa: E402
+    MODE_RECEIVE,
+    MODE_SERVE,
+    TransferServer,
+    download,
+    ping,
+    upload,
+)
+
+PID = "68af12c34d5e6f7a8b9c0d1e"
+CODE = "123456"
+
+
+def profile_doc(nickname: str = "Tester", marker: str = "") -> dict:
+    return {
+        "info": {"id": PID, "aid": 1000, "nickname": nickname},
+        "characters": {"pmc": {"marker": marker}},
+    }
+
+
+class TransferTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.mkdtemp(prefix="hanchuan-test-")
+        self.host_dir = os.path.join(self.tmp, "host")
+        self.client_dir = os.path.join(self.tmp, "client")
+        os.makedirs(self.host_dir)
+        os.makedirs(self.client_dir)
+        self.client_file = os.path.join(self.client_dir, PID + ".json")
+        self.host_file = os.path.join(self.host_dir, PID + ".json")
+        self.servers: list[TransferServer] = []
+
+    def tearDown(self) -> None:
+        for server in self.servers:
+            server.stop()
+        # Windows 上服务线程可能还持有文件句柄，清理失败不影响断言
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def start(self, mode: str, code: str = CODE, ask_download=None) -> TransferServer:
+        server = TransferServer(
+            get_profile_dir=lambda: self.host_dir,
+            get_code=lambda: code,
+            get_mode=lambda: mode,
+            log=lambda level, text: None,
+            ask_download=ask_download,
+        )
+        server.start(0, "127.0.0.1")
+        self.servers.append(server)
+        return server
+
+    def write_json(self, path: str, doc: dict) -> None:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(doc, f, ensure_ascii=False)
+
+    def read_json(self, path: str) -> dict:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_ping_and_wrong_code(self) -> None:
+        server = self.start(MODE_RECEIVE)
+        self.assertTrue(ping("127.0.0.1", server.port, CODE).ok)
+        bad = ping("127.0.0.1", server.port, "000000")
+        self.assertFalse(bad.ok)
+        self.assertEqual(bad.code, "AUTH")
+
+    def test_upload_creates_file(self) -> None:
+        server = self.start(MODE_RECEIVE)
+        self.write_json(self.client_file, profile_doc(marker="uploaded"))
+        result = upload("127.0.0.1", server.port, CODE, self.client_file, PID)
+        self.assertTrue(result.ok, result.message)
+        self.assertTrue(os.path.isfile(self.host_file))
+        self.assertEqual(self.read_json(self.host_file)["characters"]["pmc"]["marker"], "uploaded")
+
+    def test_upload_overwrites_and_backs_up(self) -> None:
+        server = self.start(MODE_RECEIVE)
+        self.write_json(self.host_file, profile_doc(nickname="Old", marker="old"))
+        self.write_json(self.client_file, profile_doc(nickname="New", marker="new"))
+        result = upload("127.0.0.1", server.port, CODE, self.client_file, PID)
+        self.assertTrue(result.ok, result.message)
+        self.assertEqual(result.data.get("action"), "覆盖")
+        self.assertTrue(os.path.isfile(self.host_file + ".bak"))
+        self.assertEqual(self.read_json(self.host_file + ".bak")["info"]["nickname"], "Old")
+        self.assertEqual(self.read_json(self.host_file)["info"]["nickname"], "New")
+
+    def test_download_backs_up_local(self) -> None:
+        server = self.start(MODE_SERVE)
+        self.write_json(self.host_file, profile_doc(nickname="Host", marker="host"))
+        self.write_json(self.client_file, profile_doc(nickname="Local", marker="local"))
+        result = download("127.0.0.1", server.port, CODE, PID, self.client_dir,
+                          confirm_meta=lambda meta: True)
+        self.assertTrue(result.ok, result.message)
+        self.assertTrue(os.path.isfile(self.client_file + ".bak"))
+        self.assertEqual(self.read_json(self.client_file + ".bak")["info"]["nickname"], "Local")
+        self.assertEqual(self.read_json(self.client_file)["info"]["nickname"], "Host")
+
+    def test_download_rejected(self) -> None:
+        server = self.start(MODE_SERVE, ask_download=lambda info: False)
+        self.write_json(self.host_file, profile_doc())
+        result = download("127.0.0.1", server.port, CODE, PID, self.client_dir,
+                          confirm_meta=lambda meta: True)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.code, "DENIED")
+
+    def test_mode_mismatch(self) -> None:
+        self.write_json(self.client_file, profile_doc())
+        receive = self.start(MODE_RECEIVE)
+        result = download("127.0.0.1", receive.port, CODE, PID, self.client_dir,
+                          confirm_meta=lambda meta: True)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.code, "MODE")
+
+        serve = self.start(MODE_SERVE)
+        result = upload("127.0.0.1", serve.port, CODE, self.client_file, PID)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.code, "MODE")
+
+    def test_invalid_content_rejected(self) -> None:
+        server = self.start(MODE_RECEIVE)
+        with open(self.client_file, "w", encoding="utf-8") as f:
+            f.write('{"info":{"id":"%s"},"characters":{}}' % ("x" * 5))
+        result = upload("127.0.0.1", server.port, CODE, self.client_file, PID)
+        self.assertFalse(result.ok)
+        self.assertIn(result.code, ("ID_MISMATCH", "BAD_CONTENT", "CONTENT_ID"))
+        self.assertFalse(os.path.isfile(self.host_file))
+
+    def test_traversal_rejected(self) -> None:
+        server = self.start(MODE_SERVE)
+        result = download("127.0.0.1", server.port, CODE, "../evil", self.client_dir,
+                          confirm_meta=lambda meta: True)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.code, "BAD_NAME")
+
+
+if __name__ == "__main__":
+    unittest.main()
