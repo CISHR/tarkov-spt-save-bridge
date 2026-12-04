@@ -1,6 +1,6 @@
 # 超级地狱传
 
-**SPT / FIKA 联机存档摆渡工具 · 一个 exe，开服端 / 加入端两种角色**
+**逃离塔科夫 SPT / FIKA 联机存档摆渡工具 · 一个 exe，开服端 / 加入端两种角色**
 
 开局前，加入端把自己的存档传给主机；散场后，再从主机把联机进度拉回本机。程序只搬运 `user\profiles` 下的 JSON 存档，不注入游戏、不改 FIKA 文件，也不碰游戏内存。
 
@@ -10,7 +10,7 @@
 
 ## 它解决什么问题
 
-FIKA 联机时，权威进度在主机。加入端如果一直用自己的旧档，容易出现「打完一局，进度没带回来」；如果直接拿主机的档覆盖，又可能把主机进度错盖到别人身上。
+逃离塔科夫 SPT / FIKA 联机时，权威进度在主机。加入端如果一直用自己的旧档，容易出现「打完一局，进度没带回来」；如果直接拿主机的档覆盖，又可能把主机进度错盖到别人身上。
 
 程序把流程固定成两步：
 
@@ -320,7 +320,7 @@ build.ps1          单文件 exe 构建
 
 ## English
 
-Super Hell Save Bridge is a small Windows utility for SPT/FIKA co-op groups. One executable contains both roles: the host receives teammates' profiles before a session and serves them back afterwards; the joining player uploads before playing and pulls the authoritative save back after the host ends the session. It includes connection-code authentication, SHA256 verification, atomic replace and a `.bak` backup before overwrite. Transport is **not encrypted**; use it over a private tunnel such as Tailscale, ZeroTier or WireGuard. Not affiliated with SPT or Battlestate Games.
+Super Hell Save Bridge is a small Windows utility for Escape from Tarkov SPT/FIKA co-op groups. One executable contains both roles: the host receives teammates' profiles before a session and serves them back afterwards; the joining player uploads before playing and pulls the authoritative save back after the host ends the session. It includes connection-code authentication, SHA256 verification, atomic replace and a `.bak` backup before overwrite. Transport is **not encrypted**; use it over a private tunnel such as Tailscale, ZeroTier or WireGuard. Not affiliated with SPT or Battlestate Games.
 
 ## License
 
