@@ -13,7 +13,7 @@
 - 收齐队伍后自动停监听并启动 `SPT.Server.exe`（可选）。
 - 加入端上传成功后打开 `SPT.Launcher.exe`（可选）。
 - 单文件 PyInstaller 构建、GitHub Actions CI / Release。
-- 核心传输单元测试（8 项）。
+- 核心传输单元测试（9 项）。
 
 ### 变更
 

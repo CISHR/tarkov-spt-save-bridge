@@ -162,7 +162,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 python -m unittest discover -s tests -v
 ```
 
-当前测试覆盖：ping、错误连接码、上传新建、上传覆盖 + 备份、回传 + 本机备份、主机拒绝回传、模式不匹配、非法内容、路径穿越。
+当前测试覆盖：ping、错误连接码、上传新建、上传覆盖 + 备份、回传 + 本机备份、主机拒绝回传、模式不匹配、非法内容、缺失玩家 ID、路径穿越。
 
 ## 目录结构
 

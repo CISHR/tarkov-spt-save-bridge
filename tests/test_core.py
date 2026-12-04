@@ -137,6 +137,15 @@ class TransferTest(unittest.TestCase):
         self.assertIn(result.code, ("ID_MISMATCH", "BAD_CONTENT", "CONTENT_ID"))
         self.assertFalse(os.path.isfile(self.host_file))
 
+    def test_missing_id_rejected(self) -> None:
+        server = self.start(MODE_RECEIVE)
+        with open(self.client_file, "w", encoding="utf-8") as f:
+            f.write('{"info":{"nickname":"NoId"},"characters":{}}')
+        result = upload("127.0.0.1", server.port, CODE, self.client_file, PID)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.code, "BAD_CONTENT")
+        self.assertFalse(os.path.isfile(self.host_file))
+
     def test_traversal_rejected(self) -> None:
         server = self.start(MODE_SERVE)
         result = download("127.0.0.1", server.port, CODE, "../evil", self.client_dir,
