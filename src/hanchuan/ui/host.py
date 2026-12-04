@@ -12,7 +12,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .. import winproc
 from ..config import Config, ensure_host_code, save_config
-from ..profiles import ProfileInfo, scan_profiles
+from ..profiles import read_profile
 from ..transfer import MODE_RECEIVE, MODE_SERVE, TransferServer
 from .widgets import Lamp, ToggleSwitch, fmt_size, open_folder
 
@@ -26,9 +26,8 @@ class HostPanel(ttk.Frame):
         self._q: queue.Queue = queue.Queue()
         self._alive = True
         self._server_proc: subprocess.Popen | None = None
-        self._team: dict[str, dict] = {}
+        self._team: dict[str, str] = {}
         self.var_mode = tk.StringVar(value=MODE_RECEIVE)
-        self.var_confirm = tk.BooleanVar(value=True)
 
         self.server = TransferServer(
             get_profile_dir=lambda: self.var_dir.get().strip(),
@@ -142,7 +141,7 @@ class HostPanel(ttk.Frame):
 
         # 日志
         ttk.Label(outer, text="日志").pack(anchor="w", pady=(10, 4))
-        self.txt = tk.Text(outer, height=5, state="disabled", font=("Consolas", 9),
+        self.txt = tk.Text(outer, height=4, state="disabled", font=("Consolas", 9),
                            background="#111827", foreground="#d1d5db", relief="flat")
         self.txt.pack(fill="both", expand=True)
         for tag, color in (("info", "#d1d5db"), ("ok", "#86efac"), ("warn", "#fbbf24"), ("err", "#fca5a5")):
@@ -163,7 +162,6 @@ class HostPanel(ttk.Frame):
                 pass
         self.var_code.set(cfg.connect_code)
         self.var_server.set(cfg.server_path)
-        self.var_confirm.set(cfg.confirm_download)
         self._toggle_auth()
         self.var_mode.set(MODE_RECEIVE)
 
@@ -175,7 +173,6 @@ class HostPanel(ttk.Frame):
         cfg.auth_enabled = bool(self.var_auth.get())
         cfg.connect_code = self.var_code.get().strip()
         cfg.server_path = self.var_server.get().strip()
-        cfg.confirm_download = bool(self.var_confirm.get())
         if cfg.auth_enabled and not cfg.connect_code:
             ensure_host_code(cfg)
             self.var_code.set(cfg.connect_code)
@@ -240,6 +237,7 @@ class HostPanel(ttk.Frame):
     def start_listen(self, *, serve: bool = False) -> None:
         if self.server.running:
             return
+        self.var_mode.set(MODE_SERVE if serve else MODE_RECEIVE)
         self._sync()
         try:
             port = int(self.var_port.get().strip())
@@ -417,7 +415,6 @@ class HostPanel(ttk.Frame):
         pid = str(event.get("profile_id") or "")
         if not pid:
             return
-        action = str(event.get("action") or "")
         row = self._team.get(pid)
         nick = self._nickname(pid)
         values = (nick, "已回传" if event.get("kind") == "download" else "已上传",
@@ -440,8 +437,6 @@ class HostPanel(ttk.Frame):
             directory = self.var_dir.get().strip()
             path = os.path.join(directory, pid + ".json")
             if os.path.isfile(path):
-                info = ProfileInfo(path=path, profile_id=pid, nickname="", size=0, mtime=0)
-                from ..profiles import read_profile
                 info = read_profile(path)
                 return info.nickname or "-"
         except Exception:
@@ -449,8 +444,6 @@ class HostPanel(ttk.Frame):
         return "-"
 
     def _ask_download(self, info: dict) -> bool:
-        if not self.var_confirm.get():
-            return True
         result: dict[str, bool] = {}
         done = threading.Event()
 

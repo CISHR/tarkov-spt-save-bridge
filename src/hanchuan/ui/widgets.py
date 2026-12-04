@@ -9,8 +9,6 @@ import tkinter as tk
 from tkinter import ttk
 from pathlib import Path
 
-from ..protocol import APP_VERSION
-
 
 def resource_path(relative: str) -> str:
     base = getattr(sys, "_MEIPASS", None)
@@ -170,7 +168,3 @@ class ToggleSwitch(ttk.Frame):
     def set(self, value: bool) -> None:
         self.variable.set(bool(value))
         self._draw()
-
-
-def version_text() -> str:
-    return f"v{APP_VERSION}"

@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import socket
 import threading
@@ -17,12 +16,10 @@ from .protocol import (
     APP_VERSION,
     MAX_BODY,
     PROTO_VERSION,
-    ProtocolError,
     check_mac,
     make_mac,
     new_nonce,
     recv_body_to_file,
-    recv_exact,
     recv_frame,
     recv_stream_header,
     send_frame,
@@ -148,10 +145,13 @@ def upload(
 ) -> Result:
     if not os.path.isfile(path):
         return Result(False, "NO_FILE", "本地存档文件不存在")
-    size = os.path.getsize(path)
-    if size <= 0 or size > MAX_BODY:
-        return Result(False, "BAD_SIZE", "存档大小超出限制")
-    digest = sha256_file(path)
+    try:
+        size = os.path.getsize(path)
+        if size <= 0 or size > MAX_BODY:
+            return Result(False, "BAD_SIZE", "存档大小超出限制")
+        digest = sha256_file(path)
+    except OSError as exc:
+        return Result(False, "NO_FILE", f"读取本地存档失败：{exc}")
 
     try:
         sock = _connect(ip, port, 10.0)
@@ -265,7 +265,14 @@ def download(
                 pass
             return Result(False, vcode, vmsg)
 
-        backup = profiles.replace_with_temp(temp, target, make_backup=make_backup)
+        try:
+            backup = profiles.replace_with_temp(temp, target, make_backup=make_backup)
+        except Exception:
+            try:
+                os.remove(temp)
+            except OSError:
+                pass
+            raise
         try:
             sock.settimeout(5.0)
             recv_frame(sock)

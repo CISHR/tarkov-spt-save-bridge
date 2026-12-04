@@ -56,7 +56,7 @@ class WelcomeDialog(_BaseDialog):
     """启动欢迎页：每次打开都重新选择开服端 / 客户端。"""
 
     def __init__(self, root: tk.Tk):
-        super().__init__(root, "选择角色 · 超级地狱传", 720, 430, transient=False)
+        super().__init__(root, "选择角色 · 超级地狱传", 720, 390, transient=False)
         self._logo_ref = None
         self._build()
         if self._logo_ref is not None:
@@ -150,13 +150,13 @@ class WelcomeDialog(_BaseDialog):
 
 class UploadConfirmDialog(_BaseDialog):
     def __init__(self, root: tk.Tk, info: ProfileInfo, target: str):
-        super().__init__(root, "确认上传存档", 520, 400)
+        super().__init__(root, "确认上传存档", 500, 360)
         outer = ttk.Frame(self, padding=22)
         outer.pack(fill="both", expand=True)
         ttk.Label(outer, text="请核对要上传的存档",
                   font=("Microsoft YaHei UI", 15, "bold")).pack(anchor="w")
         ttk.Label(outer,
-                  text="确认后覆盖主机同名存档，主机旧档会被替换；主机端会按设置保留备份。",
+                  text="确认后覆盖主机同名存档，主机旧档会被替换；主机会保留一份 .bak。",
                   foreground="#b45309", wraplength=460).pack(anchor="w", pady=(4, 14))
 
         rows = [
@@ -189,14 +189,20 @@ class UploadConfirmDialog(_BaseDialog):
 
 class DownloadConfirmDialog(_BaseDialog):
     def __init__(self, root: tk.Tk, profile_id: str, local: ProfileInfo | None, meta: dict):
-        super().__init__(root, "确认拉取存档", 560, 430)
+        super().__init__(root, "确认拉取存档", 540, 330)
         outer = ttk.Frame(self, padding=22)
         outer.pack(fill="both", expand=True)
         ttk.Label(outer, text="确认从主机拉取这份存档",
                   font=("Microsoft YaHei UI", 15, "bold")).pack(anchor="w")
 
-        remote_size = int(meta.get("size") or 0)
-        remote_mtime = float(meta.get("mtime") or 0)
+        try:
+            remote_size = int(meta.get("size") or 0)
+        except (TypeError, ValueError):
+            remote_size = 0
+        try:
+            remote_mtime = float(meta.get("mtime") or 0)
+        except (TypeError, ValueError):
+            remote_mtime = 0.0
         remote_time = "-"
         if remote_mtime:
             import datetime

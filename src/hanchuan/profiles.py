@@ -21,8 +21,6 @@ class ProfileInfo:
     nickname: str
     size: int
     mtime: float
-    aid: str = ""
-    side: str = ""
     error: str = ""
 
     @property
@@ -53,19 +51,22 @@ def _read_json(path: str) -> dict:
 
 
 def read_profile(path: str) -> ProfileInfo:
-    info = ProfileInfo(
-        path=path,
-        profile_id=profile_id_from_path(path),
-        nickname="",
-        size=os.path.getsize(path),
-        mtime=os.path.getmtime(path),
-    )
+    profile_id = profile_id_from_path(path)
+    try:
+        info = ProfileInfo(
+            path=path,
+            profile_id=profile_id,
+            nickname="",
+            size=os.path.getsize(path),
+            mtime=os.path.getmtime(path),
+        )
+    except OSError as exc:
+        return ProfileInfo(path=path, profile_id=profile_id, nickname="",
+                           size=0, mtime=0, error=str(exc))
     try:
         doc = _read_json(path)
         meta = doc.get("info") if isinstance(doc.get("info"), dict) else {}
         info.nickname = str(meta.get("nickname") or meta.get("username") or "")
-        info.aid = str(meta.get("aid") or "")
-        info.side = str(meta.get("side") or "")
     except Exception as exc:
         info.error = str(exc)
     return info
@@ -84,9 +85,13 @@ def scan_profiles(directory: str) -> tuple[list[ProfileInfo], int]:
         return [], 0
     for name in names:
         path = os.path.join(directory, name)
-        if not os.path.isfile(path) or not PROFILE_NAME.match(name):
+        try:
+            if not os.path.isfile(path) or not PROFILE_NAME.match(name):
+                continue
+            item = read_profile(path)
+        except OSError:
+            skipped += 1
             continue
-        item = read_profile(path)
         if item.error:
             skipped += 1
             continue
@@ -124,8 +129,15 @@ def backup_file(path: str) -> str | None:
         return None
     backup = path + ".bak"
     tmp = backup + ".tmp"
-    shutil.copy2(path, tmp)
-    os.replace(tmp, backup)
+    try:
+        shutil.copy2(path, tmp)
+        os.replace(tmp, backup)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     return backup
 
 

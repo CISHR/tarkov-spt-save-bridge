@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""单窗口应用：角色切换 + 共用横幅。"""
+"""单窗口应用：启动选择角色 + 共用横幅。"""
 
 from __future__ import annotations
 
@@ -30,8 +30,12 @@ class App:
         win_h = min(820, max(520, screen_h - 100))
         pos_x = max(0, (screen_w - win_w) // 2)
         pos_y = max(0, (screen_h - win_h) // 2 - 20)
+        self._win_w = win_w
+        self._win_h = win_h
+        self._min_h = min(560, max(480, screen_h - 80))
+        self._pos_x = pos_x
         root.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
-        root.minsize(min(900, max(760, screen_w - 40)), min(560, max(480, screen_h - 80)))
+        root.minsize(min(900, max(760, screen_w - 40)), self._min_h)
 
         if show_welcome:
             role = WelcomeDialog(root).show()
@@ -50,18 +54,19 @@ class App:
 
         self._build()
         self._mount_panel()
+        self._fit_window_height()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.deiconify()
         apply_icon(root)
 
     def _build(self) -> None:
-        header = ttk.Frame(self.root, padding=(14, 12, 14, 0))
-        header.pack(fill="x")
-        left = ttk.Frame(header)
+        self.header = ttk.Frame(self.root, padding=(14, 12, 14, 0))
+        self.header.pack(fill="x")
+        left = ttk.Frame(self.header)
         left.pack(side="left", fill="x", expand=True)
         ttk.Label(left, text="超级地狱传", font=("Microsoft YaHei UI", 18, "bold")).pack(side="left")
 
-        ttk.Label(header, text=f"v{APP_VERSION}", foreground="#9ca3af").pack(side="right", padx=(0, 12))
+        ttk.Label(self.header, text=f"v{APP_VERSION}", foreground="#9ca3af").pack(side="right", padx=(0, 12))
 
         self.banner = tk.Label(self.root, text="", height=2, bg="#f3f4f6", fg="#6b7280",
                                font=("Microsoft YaHei UI", 10, "bold"))
@@ -85,6 +90,16 @@ class App:
             else "开局前上传，散场后拉回",
             "idle",
         )
+
+    def _fit_window_height(self) -> None:
+        """按当前面板需要的高度收紧窗口，避免日志下方留下大片空白。"""
+        if self.panel is None:
+            return
+        self.root.update_idletasks()
+        chrome = self.header.winfo_reqheight() + self.banner.winfo_reqheight() + 14
+        target = max(self._min_h, min(self._win_h, self.panel.winfo_reqheight() + chrome))
+        y = max(0, (self.root.winfo_screenheight() - target) // 2 - 20)
+        self.root.geometry(f"{self._win_w}x{target}+{self._pos_x}+{y}")
 
     def show_banner(self, text: str, level: str = "idle") -> None:
         colors = {
@@ -117,11 +132,3 @@ class App:
         except Exception as exc:
             messagebox.showwarning("配置保存失败", f"设置没能写入磁盘：{exc}")
         self.root.destroy()
-
-
-def run() -> None:
-    root = tk.Tk()
-    app = App(root)
-    if app.panel is None:
-        return
-    root.mainloop()

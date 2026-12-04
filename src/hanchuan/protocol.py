@@ -53,6 +53,8 @@ def recv_frame(sock: socket.socket) -> tuple[dict, bytes]:
     if blen > MAX_BODY:
         raise ProtocolError("数据包过大")
     header = json.loads(recv_exact(sock, hlen).decode("utf-8"))
+    if not isinstance(header, dict):
+        raise ProtocolError("协议头不是对象")
     body = recv_exact(sock, blen) if blen else b""
     return header, body
 
@@ -65,6 +67,8 @@ def recv_stream_header(sock: socket.socket) -> tuple[dict, int]:
     if blen > MAX_BODY:
         raise ProtocolError("数据包过大")
     header = json.loads(recv_exact(sock, hlen).decode("utf-8"))
+    if not isinstance(header, dict):
+        raise ProtocolError("协议头不是对象")
     return header, blen
 
 

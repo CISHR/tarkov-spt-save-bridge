@@ -6,7 +6,7 @@ from __future__ import annotations
 import configparser
 import os
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 CONFIG_FILE = "config.ini"
 APP_DIR_NAME = "超级地狱传"
@@ -41,28 +41,20 @@ def config_path() -> str:
 @dataclass
 class Config:
     role: str = ""
-    last_profile: str = ""
 
     host_profile_dir: str = ""
     listen_port: str = DEFAULT_PORT
     bind_host: str = DEFAULT_BIND
     server_path: str = ""
-    expected_players: int = 1
-    confirm_download: bool = True
-    auto_start_server: bool = False
-    auto_listen_after_server_exit: bool = False
 
     client_profile_dir: str = ""
     server_ip: str = DEFAULT_BIND
     server_port: str = DEFAULT_PORT
     launcher_path: str = ""
-    auto_pull_after_game_exit: bool = False
     client_auth_enabled: bool = True
 
     connect_code: str = ""
     auth_enabled: bool = True
-
-    extras: dict = field(default_factory=dict)
 
 
 def _get(parser: configparser.ConfigParser, section: str, key: str, default: str = "") -> str:
@@ -91,7 +83,6 @@ def load_config(path: str | None = None) -> Config:
         return cfg
 
     cfg.role = _get(parser, "app", "role", "")
-    cfg.last_profile = _get(parser, "app", "last_profile", "")
 
     # 新段落优先；旧版的 [server] 只在没有 [host] 时兜底
     host_section = "host" if parser.has_section("host") else ("server" if parser.has_section("server") else "host")
@@ -99,19 +90,11 @@ def load_config(path: str | None = None) -> Config:
     cfg.listen_port = _get(parser, host_section, "listen_port", DEFAULT_PORT)
     cfg.bind_host = _get(parser, host_section, "bind_host", DEFAULT_BIND)
     cfg.server_path = _get(parser, host_section, "server_path", "")
-    try:
-        cfg.expected_players = max(1, min(64, int(_get(parser, host_section, "expected_players", "1"))))
-    except ValueError:
-        cfg.expected_players = 1
-    cfg.confirm_download = _bool(_get(parser, host_section, "confirm_download", "1"), True)
-    cfg.auto_start_server = _bool(_get(parser, host_section, "auto_start_server", "0"))
-    cfg.auto_listen_after_server_exit = _bool(_get(parser, host_section, "auto_listen_after_server_exit", "0"))
 
     cfg.client_profile_dir = _get(parser, "client", "profile_dir", "")
     cfg.server_ip = _get(parser, "client", "server_ip", DEFAULT_BIND)
     cfg.server_port = _get(parser, "client", "server_port", DEFAULT_PORT)
     cfg.launcher_path = _get(parser, "client", "launcher_path", "")
-    cfg.auto_pull_after_game_exit = _bool(_get(parser, "client", "auto_pull_after_game_exit", "0"))
     cfg.client_auth_enabled = _bool(_get(parser, "client", "use_connect_code", "1"), True)
 
     cfg.connect_code = _get(parser, "security", "connect_code", "")
@@ -154,24 +137,18 @@ def save_config(cfg: Config, path: str | None = None) -> str:
 
     _set(parser, "app", {
         "role": cfg.role,
-        "last_profile": cfg.last_profile,
     })
     _set(parser, "host", {
         "profile_dir": cfg.host_profile_dir,
         "listen_port": cfg.listen_port,
         "bind_host": cfg.bind_host,
         "server_path": cfg.server_path,
-        "expected_players": cfg.expected_players,
-        "confirm_download": int(cfg.confirm_download),
-        "auto_start_server": int(cfg.auto_start_server),
-        "auto_listen_after_server_exit": int(cfg.auto_listen_after_server_exit),
     })
     _set(parser, "client", {
         "profile_dir": cfg.client_profile_dir,
         "server_ip": cfg.server_ip,
         "server_port": cfg.server_port,
         "launcher_path": cfg.launcher_path,
-        "auto_pull_after_game_exit": int(cfg.auto_pull_after_game_exit),
         "use_connect_code": int(cfg.client_auth_enabled),
     })
     _set(parser, "security", {
@@ -179,10 +156,12 @@ def save_config(cfg: Config, path: str | None = None) -> str:
         "auth_enabled": int(cfg.auth_enabled),
     })
 
-    # 清掉旧版的密码键，避免误以为还在用
+    # 清掉旧版的密码键和旧段落，避免留下不再读取的配置
     for section in ("client", "server", "host"):
         if parser.has_section(section):
             parser.remove_option(section, "password")
+    if parser.has_section("server"):
+        parser.remove_section("server")
 
     folder = os.path.dirname(path)
     if folder:

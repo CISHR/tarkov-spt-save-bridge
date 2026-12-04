@@ -13,7 +13,7 @@ from tkinter import filedialog, messagebox, ttk
 from .. import winproc
 from ..config import Config, save_config
 from ..profiles import ProfileInfo, read_profile, scan_profiles
-from ..transfer import download as transfer_download
+from ..transfer import Result, download as transfer_download
 from ..transfer import ping as transfer_ping
 from ..transfer import upload as transfer_upload
 from .dialogs import DownloadConfirmDialog, UploadConfirmDialog
@@ -143,7 +143,7 @@ class ClientPanel(ttk.Frame):
 
         # 日志
         ttk.Label(outer, text="日志").pack(anchor="w", pady=(10, 4))
-        self.txt = tk.Text(outer, height=5, state="disabled", font=("Consolas", 9),
+        self.txt = tk.Text(outer, height=4, state="disabled", font=("Consolas", 9),
                            background="#111827", foreground="#d1d5db", relief="flat")
         self.txt.pack(fill="both", expand=True)
         for tag, color in (("info", "#d1d5db"), ("ok", "#86efac"), ("warn", "#fbbf24"), ("err", "#fca5a5")):
@@ -226,7 +226,6 @@ class ClientPanel(ttk.Frame):
             self.lbl_profile.configure(
                 text=f"玩家：{item.nickname or '未命名'} · ID：{item.profile_id} · {fmt_size(item.size)} · 最后修改 {item.mtime_text}"
             )
-            self.cfg.last_profile = item.profile_id
 
     def _selected(self) -> ProfileInfo | None:
         return self._profiles.get(self.var_profile.get())
@@ -315,11 +314,14 @@ class ClientPanel(ttk.Frame):
             self._q.put(("progress", done, total))
 
         def work() -> None:
-            result = transfer_upload(
-                self.var_ip.get().strip(), int(self.var_port.get().strip()),
-                self._current_code(), item.path, item.profile_id,
-                progress=progress, cancelled=self._cancel,
-            )
+            try:
+                result = transfer_upload(
+                    self.var_ip.get().strip(), int(self.var_port.get().strip()),
+                    self._current_code(), item.path, item.profile_id,
+                    progress=progress, cancelled=self._cancel,
+                )
+            except Exception as exc:
+                result = Result(False, "INTERNAL", f"上传失败：{exc}")
             self._q.put(("upload_done", result, item))
 
         threading.Thread(target=work, daemon=True).start()
@@ -384,12 +386,15 @@ class ClientPanel(ttk.Frame):
             self._q.put(("progress", done, total))
 
         def work() -> None:
-            result = transfer_download(
-                self.var_ip.get().strip(), int(self.var_port.get().strip()),
-                self._current_code(), item.profile_id,
-                self.var_dir.get().strip(), progress=progress,
-                cancelled=self._cancel, confirm_meta=confirm_meta, make_backup=True,
-            )
+            try:
+                result = transfer_download(
+                    self.var_ip.get().strip(), int(self.var_port.get().strip()),
+                    self._current_code(), item.profile_id,
+                    self.var_dir.get().strip(), progress=progress,
+                    cancelled=self._cancel, confirm_meta=confirm_meta, make_backup=True,
+                )
+            except Exception as exc:
+                result = Result(False, "INTERNAL", f"拉取失败：{exc}")
             self._q.put(("download_done", result, item))
 
         threading.Thread(target=work, daemon=True).start()

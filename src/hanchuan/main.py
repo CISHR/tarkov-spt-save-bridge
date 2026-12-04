@@ -32,8 +32,9 @@ def main() -> None:
         messagebox.showerror("启动失败", f"程序启动失败：{exc}")
         root.destroy()
         return
-    if root.winfo_exists():
-        root.mainloop()
+    if app.panel is None:
+        return
+    root.mainloop()
 
 
 if __name__ == "__main__":
