@@ -66,7 +66,11 @@ class HostPanel(ttk.Frame):
         ttk.Label(row2, text="监听端口").pack(side="left")
         self.var_port = tk.StringVar()
         self.ent_port = ttk.Entry(row2, textvariable=self.var_port, width=8)
-        self.ent_port.pack(side="left", padx=(8, 0))
+        self.ent_port.pack(side="left", padx=(8, 16))
+        ttk.Label(row2, text="IP").pack(side="left")
+        self.var_ip = tk.StringVar()
+        self.ent_ip = ttk.Entry(row2, textvariable=self.var_ip, width=16)
+        self.ent_ip.pack(side="left", padx=(8, 0))
 
         row3 = ttk.Frame(box)
         row3.pack(fill="x", pady=(8, 0))
@@ -145,6 +149,7 @@ class HostPanel(ttk.Frame):
         cfg = self.cfg
         self.var_dir.set(cfg.host_profile_dir)
         self.var_port.set(cfg.listen_port)
+        self.var_ip.set(cfg.bind_host or "127.0.0.1")
         self.var_auth.set(cfg.auth_enabled)
         if cfg.auth_enabled and not cfg.connect_code:
             ensure_host_code(cfg)
@@ -162,6 +167,7 @@ class HostPanel(ttk.Frame):
         cfg = self.cfg
         cfg.host_profile_dir = self.var_dir.get().strip()
         cfg.listen_port = self.var_port.get().strip()
+        cfg.bind_host = self.var_ip.get().strip() or "127.0.0.1"
         cfg.auth_enabled = bool(self.var_auth.get())
         cfg.connect_code = self.var_code.get().strip()
         cfg.server_path = self.var_server.get().strip()
@@ -247,7 +253,13 @@ class HostPanel(ttk.Frame):
             messagebox.showwarning("请先关闭 SPT 服务器",
                                    f"检测到 {hit} 正在运行。\n接收/回传与 FIKA 互斥，请先关闭服务器。")
             return
-        bind = "0.0.0.0" if self.cfg.bind_host == "0.0.0.0" else "127.0.0.1"
+        bind = self.var_ip.get().strip() or "127.0.0.1"
+        try:
+            import ipaddress
+            ipaddress.IPv4Address(bind)
+        except ValueError:
+            messagebox.showwarning("IP 有误", "请输入有效的 IPv4 地址，例如 127.0.0.1 或 0.0.0.0。")
+            return
         try:
             self.server.start(port, bind)
         except OSError as exc:
@@ -257,6 +269,7 @@ class HostPanel(ttk.Frame):
             return
         self.btn_receive.configure(text="停止接收" if not serve else "停止回传", state="normal")
         self.ent_port.configure(state="disabled")
+        self.ent_ip.configure(state="disabled")
         self.lamp.set("ok")
         mode = "收档" if self.var_mode.get() == MODE_RECEIVE else "回传"
         self.lbl_status.configure(text=f"{'回传中' if serve else '接收中'} · {bind}:{port} · {mode}", foreground="#15803d")
@@ -283,6 +296,7 @@ class HostPanel(ttk.Frame):
         self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="disabled")
         self.ent_port.configure(state="normal")
+        self.ent_ip.configure(state="normal")
         self.lamp.set("off")
         self.lbl_status.configure(text="已停止回传" if was_serve else "已停止接收", foreground="#6b7280")
         self.log("info", f"停止{'回传' if was_serve else '接收'} {port}")
