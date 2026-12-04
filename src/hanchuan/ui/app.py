@@ -52,6 +52,7 @@ class App:
         self._mount_panel()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.deiconify()
+        apply_icon(root)
 
     def _build(self) -> None:
         header = ttk.Frame(self.root, padding=(14, 12, 14, 0))

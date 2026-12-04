@@ -11,7 +11,7 @@ from tkinter import ttk
 
 from ..profiles import ProfileInfo
 from ..protocol import APP_VERSION
-from .widgets import apply_icon, fmt_size, resource_path
+from .widgets import fmt_size, resource_path
 
 
 class _BaseDialog(tk.Toplevel):
@@ -68,11 +68,12 @@ class WelcomeDialog(_BaseDialog):
         self.configure(bg=self.BG)
         self._logo_ref = None
         self._build()
+        if self._logo_ref is not None:
+            try:
+                self.iconphoto(False, self._logo_ref)
+            except tk.TclError:
+                pass
         self.bind("<Escape>", lambda _e: self._cancel())
-        try:
-            apply_icon(self)
-        except Exception:
-            pass
 
     def _build(self) -> None:
         stripe = tk.Frame(self, bg=self.AMBER, height=4)
