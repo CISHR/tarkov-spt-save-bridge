@@ -9,13 +9,13 @@ from tkinter import messagebox, ttk
 from ..config import ROLE_CLIENT, ROLE_HOST, ensure_host_code, load_config, save_config
 from ..protocol import APP_VERSION
 from .client import ClientPanel
-from .dialogs import RoleDialog
+from .dialogs import WelcomeDialog
 from .host import HostPanel
 from .widgets import ScrollFrame, apply_icon
 
 
 class App:
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: tk.Tk, show_welcome: bool = True):
         self.root = root
         self.cfg = load_config()
         self.panel = None
@@ -23,6 +23,7 @@ class App:
 
         apply_icon(root)
         root.title(f"超级地狱传 · SPT 存档摆渡 v{APP_VERSION}")
+        root.withdraw()
         screen_w = root.winfo_screenwidth()
         screen_h = root.winfo_screenheight()
         win_w = min(1000, max(760, screen_w - 60))
@@ -32,8 +33,8 @@ class App:
         root.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
         root.minsize(min(900, max(760, screen_w - 40)), min(560, max(480, screen_h - 80)))
 
-        if not self.cfg.role:
-            role = RoleDialog(root).show()
+        if show_welcome:
+            role = WelcomeDialog(root).show()
             if role not in (ROLE_HOST, ROLE_CLIENT):
                 root.destroy()
                 return
@@ -44,10 +45,13 @@ class App:
                 save_config(self.cfg)
             except Exception:
                 pass
+        elif not self.cfg.role:
+            self.cfg.role = ROLE_HOST
 
         self._build()
         self._mount_panel()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
+        root.deiconify()
 
     def _build(self) -> None:
         header = ttk.Frame(self.root, padding=(14, 12, 14, 0))
@@ -117,6 +121,6 @@ class App:
 def run() -> None:
     root = tk.Tk()
     app = App(root)
-    if app.panel is None and not root.winfo_exists():
+    if app.panel is None:
         return
     root.mainloop()
