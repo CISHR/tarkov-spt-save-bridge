@@ -346,10 +346,14 @@ class TransferServer:
     def start(self, port: int = 0, bind_host: str = "127.0.0.1") -> None:
         self._cleanup_leftovers()
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind((bind_host, int(port)))
-        sock.listen(16)
-        sock.settimeout(1.0)
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind((bind_host, int(port)))
+            sock.listen(16)
+            sock.settimeout(1.0)
+        except OSError:
+            sock.close()
+            raise
         self._sock = sock
         self.port = sock.getsockname()[1]
         self._running = True
@@ -437,6 +441,8 @@ class TransferServer:
                 return
             if code and not check_mac(code, nonce, action, profile_id, str(req.get("mac") or "")):
                 self.log("err", f"{ip} 连接码错误，已拒绝")
+                # 轻微延迟，降低无脑扫 6 位码的速率；不做账号锁定，避免误伤同隧道队友
+                time.sleep(0.35)
                 self._send_error(conn, "AUTH", "连接码错误")
                 return
 
