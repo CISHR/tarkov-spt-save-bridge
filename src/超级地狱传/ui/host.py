@@ -328,6 +328,11 @@ class HostPanel(ttk.Frame):
             )
         return True
 
+    def _show_listen_error(self, port: int, exc: Exception) -> None:
+        self.lamp.set("bad")
+        self.lbl_status.configure(text=tr(f"监听失败：{exc}"), foreground="#b91c1c")
+        messagebox.showerror("监听失败", f"端口 {port} 无法监听：{exc}")
+
     # ---------------- 监听
     def toggle_receive(self) -> None:
         if self.server.running:
@@ -365,19 +370,27 @@ class HostPanel(ttk.Frame):
         except ValueError:
             messagebox.showwarning("IP 有误", "请输入有效的 IPv4 地址，例如 127.0.0.1 或 0.0.0.0。")
             return
-        # IP 栏允许填隧道节点的公网地址用于复制连接；这种地址不属于本机，
-        # 不能直接 bind，否则会报 WinError 10049。实际监听退回 127.0.0.1。
-        if bind not in ("0.0.0.0", "127.0.0.1") and bind not in self._local_ipv4_addresses():
-            self.log("warn", f"{bind} 不是本机地址，实际绑定 127.0.0.1；连接信息仍使用 {bind}")
-            bind = "127.0.0.1"
-        # 端口映射工具（如樱花）本身就会监听/连接本地端口，
-        # 不能仅凭“本地端口能连上”判断冲突，直接交给 bind 兜底。
+        # IP 栏允许填隧道节点公网地址或蓝盾/Radmin 虚拟网卡地址：
+        # 先按填写的地址 bind；只有 Windows 报 10049（地址不属于本机）时才回退到
+        # 127.0.0.1。这样蓝盾虚拟网卡的地址能正常绑定，不会被误判成公网地址。
         try:
             self.server.start(port, bind)
+        except OSError as exc:
+            if bind not in ("0.0.0.0", "127.0.0.1") and (
+                getattr(exc, "winerror", None) == 10049 or getattr(exc, "errno", None) == 99
+            ):
+                self.log("warn", f"{bind} 不是本机地址，实际绑定 127.0.0.1；连接信息仍使用 {bind}")
+                bind = "127.0.0.1"
+                try:
+                    self.server.start(port, bind)
+                except Exception as retry_exc:
+                    self._show_listen_error(port, retry_exc)
+                    return
+            else:
+                self._show_listen_error(port, exc)
+                return
         except Exception as exc:
-            self.lamp.set("bad")
-            self.lbl_status.configure(text=tr(f"监听失败：{exc}"), foreground="#b91c1c")
-            messagebox.showerror("监听失败", f"端口 {port} 无法监听：{exc}")
+            self._show_listen_error(port, exc)
             return
         self.btn_receive.configure(text=tr("停止接收") if not serve else tr("停止回传"), state="normal")
         self.ent_port.configure(state="disabled")
