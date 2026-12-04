@@ -29,7 +29,7 @@ def appdata_dir() -> str:
 
 
 def config_path() -> str:
-    override = os.environ.get("HANCHUAN_CONFIG")
+    override = os.environ.get("SUPER_HELL_CONFIG")
     if override:
         return os.path.abspath(override)
     local = os.path.join(app_dir(), CONFIG_FILE)

@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from hanchuan.main import main
+from 超级地狱传.main import main
 
 if __name__ == "__main__":
     main()

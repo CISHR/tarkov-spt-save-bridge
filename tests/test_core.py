@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from hanchuan.transfer import (  # noqa: E402
+from 超级地狱传.transfer import (  # noqa: E402
     MODE_RECEIVE,
     MODE_SERVE,
     TransferServer,
@@ -33,7 +33,7 @@ def profile_doc(nickname: str = "Tester", marker: str = "") -> dict:
 
 class TransferTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.tmp = tempfile.mkdtemp(prefix="hanchuan-test-")
+        self.tmp = tempfile.mkdtemp(prefix="super-hell-test-")
         self.host_dir = os.path.join(self.tmp, "host")
         self.client_dir = os.path.join(self.tmp, "client")
         os.makedirs(self.host_dir)

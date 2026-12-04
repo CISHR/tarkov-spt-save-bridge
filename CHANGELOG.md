@@ -18,6 +18,7 @@
 ### 变更
 
 - 配置从程序目录迁移到 `%APPDATA%\超级地狱传\config.ini`。
+- 源码包、内部导入、测试与文档统一使用 `超级地狱传`；配置覆盖环境变量改为 `SUPER_HELL_CONFIG`。
 - 清理无界面、无行为的旧配置字段（`last_profile`、`expected_players`、`confirm_download`、`auto_start_server`、`auto_listen_after_server_exit`、`auto_pull_after_game_exit`、`extras`）；读取旧配置时忽略，保存时清理。
 - 主窗口高度改为按当前面板内容收紧，日志框缩至 4 行；欢迎页 `720x390`，上传确认框 `500x360`，下载确认框 `540x330`。
 - 协议升级到 v2：帧头 / 体分离、流式传输、SHA256、HMAC。

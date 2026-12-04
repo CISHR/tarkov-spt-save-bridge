@@ -229,7 +229,7 @@ FIKA 联机时，权威进度在主机。加入端如果一直用自己的旧档
 %APPDATA%\超级地狱传\config.ini
 ```
 
-优先级：`HANCHUAN_CONFIG` 环境变量 > exe 同目录 `config.ini`（便携模式）> `%APPDATA%`。
+优先级：`SUPER_HELL_CONFIG` 环境变量 > exe 同目录 `config.ini`（便携模式）> `%APPDATA%`。
 
 主要配置项：
 
@@ -265,7 +265,7 @@ auth_enabled = 1
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e .
-python -m hanchuan.main
+python -m 超级地狱传.main
 ```
 
 也可以直接运行：
@@ -296,7 +296,7 @@ python -m unittest discover -s tests -v
 ## 目录结构
 
 ```text
-src/hanchuan/
+src/超级地狱传/
   protocol.py      帧协议、SHA256、HMAC 挑战应答
   config.py        config.ini 读写与旧版兼容
   profiles.py      存档扫描、校验、备份、原子替换

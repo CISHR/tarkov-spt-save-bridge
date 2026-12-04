@@ -1,6 +1,6 @@
 # 传输协议 v2
 
-本文写给想审计或二次开发的人。实现见 `src/hanchuan/protocol.py` 与 `src/hanchuan/transfer.py`。
+本文写给想审计或二次开发的人。实现见 `src/超级地狱传/protocol.py` 与 `src/超级地狱传/transfer.py`。
 
 ## 1. 帧格式
 

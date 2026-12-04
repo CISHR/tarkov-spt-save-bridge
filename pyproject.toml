@@ -25,7 +25,7 @@ classifiers = [
 dependencies = []
 
 [project.gui-scripts]
-super-hell-save-bridge = "hanchuan.main:main"
+super-hell-save-bridge = "超级地狱传.main:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
