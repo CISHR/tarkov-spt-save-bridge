@@ -361,6 +361,22 @@ class ClientPanel(ttk.Frame):
             self.lbl_status.configure(text=f"连通失败：{result.message}", foreground="#b91c1c")
             self.log("err", f"连通失败：{result.message}")
 
+    def _handle_mode_switch(self, mode: str, message: str) -> None:
+        """把服务端返回的 MODE 错误转成界面状态，省得用户再猜。"""
+        self._ping_ok = True
+        self._host_mode = mode
+        self.btn_upload.configure(state="normal" if self._can_upload() else "disabled")
+        self.btn_download.configure(state="normal" if self._can_download() else "disabled")
+        self.lamp.set("wait")
+        if mode == MODE_SERVE:
+            text = "主机已切换到回传模式，可以拉取存档"
+        else:
+            text = "主机已切回收档模式，可以上传存档"
+        self.lbl_status.configure(text=text, foreground="#b45309")
+        self.log("warn", message or text)
+        self.app.show_banner(text, "warn")
+        messagebox.showwarning("主机模式已变化", (message or "主机模式已变化") + "\n\n" + text)
+
     # ---------------- 上传
     def upload(self) -> None:
         if not self._ping_ok:
@@ -421,6 +437,8 @@ class ClientPanel(ttk.Frame):
             self.lamp.set("wait")
             self.lbl_status.configure(text="已取消上传", foreground="#6b7280")
             self.log("warn", "已取消上传")
+        elif result.code == "MODE":
+            self._handle_mode_switch(MODE_SERVE, result.message)
         else:
             self.lamp.set("bad")
             self.lbl_status.configure(text=f"上传失败：{result.message}", foreground="#b91c1c")
@@ -513,6 +531,8 @@ class ClientPanel(ttk.Frame):
             self.lamp.set("wait")
             self.lbl_status.configure(text="已取消拉取", foreground="#6b7280")
             self.log("warn", "已取消拉取")
+        elif result.code == "MODE":
+            self._handle_mode_switch(MODE_RECEIVE, result.message)
         else:
             self.lamp.set("bad")
             self.lbl_status.configure(text=f"拉取失败：{result.message}", foreground="#b91c1c")
