@@ -367,7 +367,17 @@ class TransferServer:
         self.port = sock.getsockname()[1]
         self._running = True
         self._thread = threading.Thread(target=self._accept_loop, args=(sock,), daemon=True)
-        self._thread.start()
+        try:
+            self._thread.start()
+        except Exception:
+            self._running = False
+            self._sock = None
+            self.port = None
+            try:
+                sock.close()
+            except OSError:
+                pass
+            raise
 
     def stop(self) -> None:
         self._running = False

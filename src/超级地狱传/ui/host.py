@@ -155,7 +155,7 @@ class HostPanel(ttk.Frame):
     # ---------------- 配置
     def _snapshot_server_state(self) -> None:
         """只在 UI 线程调用；网络线程通过普通字段读取快照。"""
-        self._profile_dir_snapshot = self.var_dir.get().strip()
+        self._profile_dir_snapshot = self.var_dir.get().strip().strip('"')
         self._code_snapshot = self.var_code.get().strip() if self.var_auth.get() else ""
 
     def _load(self) -> None:
@@ -178,7 +178,7 @@ class HostPanel(ttk.Frame):
 
     def _sync(self) -> None:
         cfg = self.cfg
-        cfg.host_profile_dir = self.var_dir.get().strip()
+        cfg.host_profile_dir = self.var_dir.get().strip().strip('"')
         cfg.listen_port = self.var_port.get().strip()
         cfg.bind_host = self.var_ip.get().strip() or "127.0.0.1"
         cfg.auth_enabled = bool(self.var_auth.get())
@@ -221,13 +221,13 @@ class HostPanel(ttk.Frame):
 
     def _browse_dir(self) -> None:
         path = filedialog.askdirectory(title="选择 SPT 存档目录（...\\user\\profiles）",
-                                       initialdir=self.var_dir.get() or None)
+                                       initialdir=self.var_dir.get().strip().strip('"') or None)
         if path:
             self.var_dir.set(os.path.normpath(path))
             self._sync()
 
     def _open_dir(self) -> None:
-        open_folder(self.var_dir.get().strip())
+        open_folder(self.var_dir.get().strip().strip('"'))
 
     def _browse_server(self) -> None:
         path = filedialog.askopenfilename(title="选择 SPT.Server.exe",
@@ -255,7 +255,7 @@ class HostPanel(ttk.Frame):
         except ValueError:
             messagebox.showwarning("端口有误", "监听端口必须是 1-65535 之间的数字。")
             return
-        directory = self.var_dir.get().strip()
+        directory = self.var_dir.get().strip().strip('"')
         if not directory or not os.path.isdir(directory):
             messagebox.showwarning("存档目录无效", "请先选择存在的 SPT profiles 目录。")
             return
@@ -273,7 +273,7 @@ class HostPanel(ttk.Frame):
             return
         try:
             self.server.start(port, bind)
-        except OSError as exc:
+        except Exception as exc:
             self.lamp.set("bad")
             self.lbl_status.configure(text=f"监听失败：{exc}", foreground="#b91c1c")
             messagebox.showerror("监听失败", f"端口 {port} 无法监听：{exc}\n\n常见原因：端口被占用，或隧道映射冲突。")
@@ -454,7 +454,7 @@ class HostPanel(ttk.Frame):
 
     def _nickname(self, pid: str) -> str:
         try:
-            directory = self.var_dir.get().strip()
+            directory = self.var_dir.get().strip().strip('"')
             path = os.path.join(directory, pid + ".json")
             if os.path.isfile(path):
                 info = read_profile(path)
