@@ -50,7 +50,7 @@ class RoleDialog(_BaseDialog):
         outer.pack(fill="both", expand=True)
         ttk.Label(outer, text="这台电脑在这次联机里做什么？",
                   font=("Microsoft YaHei UI", 16, "bold")).pack(anchor="w")
-        ttk.Label(outer, text="选错也没关系，主界面顶部可以随时切换。",
+        ttk.Label(outer, text="选好后本机会记住；换电脑再选一次。",
                   foreground="#6b7280").pack(anchor="w", pady=(4, 18))
 
         cards = ttk.Frame(outer)

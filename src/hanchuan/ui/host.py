@@ -99,14 +99,9 @@ class HostPanel(ttk.Frame):
         box2.pack(fill="x", pady=(10, 0))
         row5 = ttk.Frame(box2)
         row5.pack(fill="x")
-        self.btn_start = ttk.Button(row5, text="开始监听", width=13, command=self.start_listen)
-        self.btn_start.pack(side="left")
-        self.btn_stop = ttk.Button(row5, text="停止监听", width=13, command=self.stop_listen,
-                                   state="disabled")
-        self.btn_stop.pack(side="left", padx=(8, 16))
         self.lamp = Lamp(row5)
         self.lamp.pack(side="left", padx=(2, 6))
-        self.lbl_status = ttk.Label(row5, text="未开始监听", foreground="#6b7280")
+        self.lbl_status = ttk.Label(row5, text="未开始接收", foreground="#6b7280")
         self.lbl_status.pack(side="left")
 
         # 队伍
@@ -147,8 +142,11 @@ class HostPanel(ttk.Frame):
         ttk.Checkbutton(row7, text="收齐后自动启动服务器", variable=self.var_auto).pack(side="left", padx=(14, 0))
         actions = ttk.Frame(row7)
         actions.pack(side="right")
-        self.btn_start_server = ttk.Button(actions, text="启动服务器", width=13, command=self.start_server)
-        self.btn_start_server.pack(side="left")
+        self.btn_receive = ttk.Button(actions, text="开始接收", width=10, command=self.toggle_receive)
+        self.btn_receive.pack(side="left")
+        self.btn_start_server = ttk.Button(actions, text="启动服务器", width=13, command=self.start_server,
+                                           state="disabled")
+        self.btn_start_server.pack(side="left", padx=(8, 0))
         self.btn_serve = ttk.Button(actions, text="散场", width=8, command=self.serve, state="disabled")
         self.btn_serve.pack(side="left", padx=(8, 0))
 
@@ -248,6 +246,12 @@ class HostPanel(ttk.Frame):
         return self.var_code.get().strip() if self.var_auth.get() else ""
 
     # ---------------- 监听
+    def toggle_receive(self) -> None:
+        if self.server.running:
+            self.stop_listen()
+        else:
+            self.start_listen()
+
     def start_listen(self, *, serve: bool = False) -> None:
         if self.server.running:
             return
@@ -276,20 +280,19 @@ class HostPanel(ttk.Frame):
             self.lbl_status.configure(text=f"监听失败：{exc}", foreground="#b91c1c")
             messagebox.showerror("监听失败", f"端口 {port} 无法监听：{exc}\n\n常见原因：端口被占用，或隧道映射冲突。")
             return
-        self.btn_start.configure(state="disabled")
-        self.btn_stop.configure(state="normal")
+        self.btn_receive.configure(text="停止接收" if not serve else "停止回传", state="normal")
         self.ent_port.configure(state="disabled")
         self.cmb_bind.configure(state="disabled")
         self.lamp.set("ok")
         mode = "收档" if self.var_mode.get() == MODE_RECEIVE else "回传"
-        self.lbl_status.configure(text=f"监听中 · {bind}:{port} · {mode}", foreground="#15803d")
-        self.log("ok", f"开始监听 {bind}:{port}（{mode}模式）")
+        self.lbl_status.configure(text=f"{'回传中' if serve else '接收中'} · {bind}:{port} · {mode}", foreground="#15803d")
         if serve:
             self.btn_start_server.configure(state="disabled")
             self.btn_serve.configure(state="disabled")
         else:
             self.btn_start_server.configure(state="normal")
             self.btn_serve.configure(state="disabled")
+        self.log("ok", f"{'开始回传' if serve else '开始接收'} {bind}:{port}（{mode}模式）")
         try:
             save_config(self.cfg)
         except Exception:
@@ -299,17 +302,17 @@ class HostPanel(ttk.Frame):
         if not self.server.running:
             return
         port = self.server.port
+        was_serve = self.var_mode.get() == MODE_SERVE
         self.server.stop()
         self.var_mode.set(MODE_RECEIVE)
-        self.btn_start.configure(state="normal")
-        self.btn_stop.configure(state="disabled")
-        self.btn_start_server.configure(state="normal")
+        self.btn_receive.configure(text="开始接收", state="normal")
+        self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="disabled")
         self.ent_port.configure(state="normal")
         self.cmb_bind.configure(state="readonly")
         self.lamp.set("off")
-        self.lbl_status.configure(text="已停止监听", foreground="#6b7280")
-        self.log("info", f"停止监听 {port}")
+        self.lbl_status.configure(text="已停止回传" if was_serve else "已停止接收", foreground="#6b7280")
+        self.log("info", f"停止{'回传' if was_serve else '接收'} {port}")
 
     def start_server(self) -> None:
         path = self.var_server.get().strip()
@@ -332,8 +335,7 @@ class HostPanel(ttk.Frame):
             messagebox.showerror("启动失败", f"无法启动服务器：{exc}")
             return
         self._auto_started = False
-        self.btn_start.configure(state="disabled")
-        self.btn_stop.configure(state="disabled")
+        self.btn_receive.configure(text="开始接收", state="disabled")
         self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="normal")
         self.log("ok", f"已启动服务器：{path}")

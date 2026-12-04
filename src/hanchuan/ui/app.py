@@ -58,7 +58,6 @@ class App:
         self.lbl_role = ttk.Label(left, text="", font=("Microsoft YaHei UI", 10, "bold"))
         self.lbl_role.pack(side="left", padx=(12, 0))
 
-        ttk.Button(header, text="切换角色", width=10, command=self.switch_role).pack(side="right")
         ttk.Label(header, text=f"v{APP_VERSION}", foreground="#9ca3af").pack(side="right", padx=(0, 12))
 
         self.banner = tk.Label(self.root, text="", height=2, bg="#f3f4f6", fg="#6b7280",
@@ -110,26 +109,6 @@ class App:
             self._banner_after = self.root.after(8000, lambda: self.show_banner(
                 "开服端：先收齐队友存档，再启动服务器" if self.cfg.role == ROLE_HOST
                 else "加入端：开局前上传，散场后拉回", "idle"))
-
-    def switch_role(self) -> None:
-        if self.panel is not None and self.panel.busy():
-            messagebox.showwarning("正在传输", "请先停止监听或等待当前传输结束，再切换角色。")
-            return
-        new_role = ROLE_CLIENT if self.cfg.role == ROLE_HOST else ROLE_HOST
-        label = "加入端" if new_role == ROLE_CLIENT else "开服端"
-        if not messagebox.askyesno("切换角色", f"切换到「{label}」？\n配置会分别保存，不会丢失。"):
-            return
-        if self.panel is not None:
-            self.panel.shutdown()
-            self.panel = None
-        self.cfg.role = new_role
-        if new_role == ROLE_HOST:
-            ensure_host_code(self.cfg)
-        try:
-            save_config(self.cfg)
-        except Exception:
-            pass
-        self._mount_panel()
 
     def on_close(self) -> None:
         if self.panel is not None and self.panel.busy():
