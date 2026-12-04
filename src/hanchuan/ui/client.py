@@ -17,7 +17,7 @@ from ..transfer import download as transfer_download
 from ..transfer import ping as transfer_ping
 from ..transfer import upload as transfer_upload
 from .dialogs import DownloadConfirmDialog, UploadConfirmDialog
-from .widgets import Lamp, fmt_size, open_folder
+from .widgets import Lamp, ToggleSwitch, fmt_size, open_folder
 
 
 class ClientPanel(ttk.Frame):
@@ -33,6 +33,7 @@ class ClientPanel(ttk.Frame):
         self._profiles: dict[str, ProfileInfo] = {}
         self._busy = False
         self._cancel = threading.Event()
+        self._ready = False
 
         self._build()
         self._load()
@@ -43,15 +44,10 @@ class ClientPanel(ttk.Frame):
         outer = ttk.Frame(self, padding=14)
         outer.pack(fill="both", expand=True)
 
-        top = ttk.Frame(outer)
-        top.pack(fill="x")
-        ttk.Label(top, text="加入端", font=("Microsoft YaHei UI", 15, "bold")).pack(side="left")
-        ttk.Label(top, text="连朋友的服务器：开局上传，散场拉回",
-                  foreground="#6b7280").pack(side="left", padx=(10, 0))
+        # 存档与连接
+        box1 = ttk.LabelFrame(outer, text=" 存档与连接 ", padding=10)
+        box1.pack(fill="x", pady=(0, 0))
 
-        # 存档
-        box1 = ttk.LabelFrame(outer, text=" 1. 我的存档 ", padding=10)
-        box1.pack(fill="x", pady=(10, 0))
         row = ttk.Frame(box1)
         row.pack(fill="x")
         ttk.Label(row, text="存档目录").pack(side="left")
@@ -74,70 +70,81 @@ class ClientPanel(ttk.Frame):
         self.lbl_profile = ttk.Label(box1, text="未识别到存档文件", foreground="#6b7280")
         self.lbl_profile.pack(anchor="w", pady=(6, 0))
 
-        # 连接
-        box2 = ttk.LabelFrame(outer, text=" 2. 主机连接 ", padding=10)
-        box2.pack(fill="x", pady=(10, 0))
-        grid = ttk.Frame(box2)
-        grid.pack(fill="x")
-        ttk.Label(grid, text="服务器 IP").grid(row=0, column=0, sticky="w")
+        row3 = ttk.Frame(box1)
+        row3.pack(fill="x", pady=(8, 0))
+        ttk.Label(row3, text="服务器 IP").pack(side="left")
         self.var_ip = tk.StringVar()
-        self.ent_ip = ttk.Entry(grid, textvariable=self.var_ip, width=24)
-        self.ent_ip.grid(row=0, column=1, sticky="w", padx=(8, 16))
-        ttk.Label(grid, text="端口").grid(row=0, column=2, sticky="w")
+        self.ent_ip = ttk.Entry(row3, textvariable=self.var_ip, width=18)
+        self.ent_ip.pack(side="left", padx=(8, 16))
+        ttk.Label(row3, text="端口").pack(side="left")
         self.var_port = tk.StringVar()
-        self.ent_port = ttk.Entry(grid, textvariable=self.var_port, width=8)
-        self.ent_port.grid(row=0, column=3, sticky="w", padx=(8, 16))
-        ttk.Label(grid, text="连接码").grid(row=0, column=4, sticky="w")
+        self.ent_port = ttk.Entry(row3, textvariable=self.var_port, width=8)
+        self.ent_port.pack(side="left", padx=(8, 0))
+
+        row4 = ttk.Frame(box1)
+        row4.pack(fill="x", pady=(8, 0))
+        row4.columnconfigure(1, weight=1)
+        row4.rowconfigure(0, minsize=32)
+        self.var_use_code = tk.BooleanVar(value=True)
+        self.sw_code = ToggleSwitch(row4, text="使用连接码", variable=self.var_use_code,
+                                    command=self._toggle_code)
+        self.sw_code.grid(row=0, column=0, sticky="w")
+        self.code_row = ttk.Frame(row4)
+        self.code_row.grid(row=0, column=1, sticky="w", padx=(12, 0))
+        self.code_inner = ttk.Frame(self.code_row)
+        self.code_inner.pack(anchor="w")
+        ttk.Label(self.code_inner, text="连接码").pack(side="left")
         self.var_code = tk.StringVar()
-        self.ent_code = ttk.Entry(grid, textvariable=self.var_code, width=10, show="•")
-        self.ent_code.grid(row=0, column=5, sticky="w", padx=(8, 4))
-        self.var_show = tk.BooleanVar(value=False)
-        ttk.Checkbutton(grid, text="显示", variable=self.var_show,
-                        command=self._toggle_show).grid(row=0, column=6, sticky="w")
+        self.ent_code = ttk.Entry(self.code_inner, textvariable=self.var_code, width=12)
+        self.ent_code.pack(side="left", padx=(8, 0))
 
         for var in (self.var_ip, self.var_port, self.var_code):
             var.trace_add("write", lambda *_: self.invalidate_ping())
 
-        # 操作
-        box3 = ttk.LabelFrame(outer, text=" 3. 同步 ", padding=10)
-        box3.pack(fill="x", pady=(10, 0))
-        row4 = ttk.Frame(box3)
-        row4.pack(fill="x")
-        self.btn_test = ttk.Button(row4, text="测试连通", width=12, command=self.test_conn)
-        self.btn_test.pack(side="left")
-        self.btn_upload = ttk.Button(row4, text="上传存档（开局前）", width=18,
-                                     command=self.upload, state="disabled")
-        self.btn_upload.pack(side="left", padx=(8, 6))
-        self.btn_download = ttk.Button(row4, text="拉取存档（散场后）", width=18,
-                                       command=self.download, state="disabled")
-        self.btn_download.pack(side="left")
-        self.btn_cancel = ttk.Button(row4, text="取消", width=6, command=self.cancel,
-                                     state="disabled")
-        self.btn_cancel.pack(side="left", padx=(8, 0))
-
-        row5 = ttk.Frame(box3)
-        row5.pack(fill="x", pady=(8, 0))
+        # 运行状态
+        box2 = ttk.LabelFrame(outer, text=" 运行状态 ", padding=10)
+        box2.pack(fill="x", pady=(10, 0))
+        row5 = ttk.Frame(box2)
+        row5.pack(fill="x")
         self.lamp = Lamp(row5)
         self.lamp.pack(side="left", padx=(2, 6))
         self.lbl_status = ttk.Label(row5, text="尚未检测连通", foreground="#6b7280")
         self.lbl_status.pack(side="left")
         self.progress = ttk.Progressbar(row5, mode="determinate", length=220)
-        self.progress.pack(side="right")
+
+        # 同步
+        box3 = ttk.LabelFrame(outer, text=" 同步 ", padding=10)
+        box3.pack(fill="x", pady=(10, 0))
+        row6 = ttk.Frame(box3)
+        row6.pack(fill="x")
+        self.btn_test = ttk.Button(row6, text="测试连通", width=12, command=self.test_conn)
+        self.btn_test.pack(side="left")
+        actions = ttk.Frame(row6)
+        actions.pack(side="right")
+        self.btn_cancel = ttk.Button(actions, text="取消", width=6, command=self.cancel,
+                                     state="disabled")
+        self.btn_cancel.pack(side="right")
+        self.btn_download = ttk.Button(actions, text="拉取存档（散场后）", width=18,
+                                       command=self.download, state="disabled")
+        self.btn_download.pack(side="right", padx=(0, 8))
+        self.btn_upload = ttk.Button(actions, text="上传存档（开局前）", width=18,
+                                     command=self.upload, state="disabled")
+        self.btn_upload.pack(side="right", padx=(0, 8))
 
         # 启动器
-        box4 = ttk.LabelFrame(outer, text=" 4. 启动器（可选） ", padding=10)
+        box4 = ttk.LabelFrame(outer, text=" 启动器（可选） ", padding=10)
         box4.pack(fill="x", pady=(10, 0))
-        row6 = ttk.Frame(box4)
-        row6.pack(fill="x")
-        ttk.Label(row6, text="启动器路径").pack(side="left")
+        row7 = ttk.Frame(box4)
+        row7.pack(fill="x")
+        ttk.Label(row7, text="启动器路径").pack(side="left")
         self.var_launcher = tk.StringVar()
-        self.ent_launcher = ttk.Entry(row6, textvariable=self.var_launcher)
+        self.ent_launcher = ttk.Entry(row7, textvariable=self.var_launcher)
         self.ent_launcher.pack(side="left", fill="x", expand=True, padx=(8, 6))
-        ttk.Button(row6, text="浏览…", width=8, command=self._browse_launcher).pack(side="left")
-        ttk.Button(row6, text="打开", width=6, command=self._open_launcher).pack(side="left", padx=(6, 0))
+        ttk.Button(row7, text="浏览…", width=8, command=self._browse_launcher).pack(side="left")
+        ttk.Button(row7, text="打开", width=6, command=self._open_launcher).pack(side="left", padx=(6, 0))
         self.var_auto_launch = tk.BooleanVar(value=False)
-        ttk.Checkbutton(row6, text="成功后打开启动器", variable=self.var_auto_launch).pack(
-            side="left", padx=(10, 0))
+        ttk.Checkbutton(box4, text="上传成功后自动打开启动器",
+                        variable=self.var_auto_launch).pack(anchor="w", pady=(8, 0))
 
         # 日志
         ttk.Label(outer, text="日志").pack(anchor="w", pady=(10, 4))
@@ -154,10 +161,12 @@ class ClientPanel(ttk.Frame):
         self.var_ip.set(cfg.server_ip)
         self.var_port.set(cfg.server_port)
         self.var_code.set(cfg.connect_code)
+        self.var_use_code.set(cfg.client_auth_enabled)
         self.var_launcher.set(cfg.launcher_path)
         self.var_auto_launch.set(cfg.auto_open_launcher)
-        self._toggle_show()
+        self._toggle_code()
         self.refresh_profiles()
+        self._ready = True
 
     def _sync(self) -> None:
         cfg = self.cfg
@@ -165,11 +174,24 @@ class ClientPanel(ttk.Frame):
         cfg.server_ip = self.var_ip.get().strip() or "127.0.0.1"
         cfg.server_port = self.var_port.get().strip() or "64542"
         cfg.connect_code = self.var_code.get().strip()
+        cfg.client_auth_enabled = bool(self.var_use_code.get())
         cfg.launcher_path = self.var_launcher.get().strip()
         cfg.auto_open_launcher = bool(self.var_auto_launch.get())
 
-    def _toggle_show(self) -> None:
-        self.ent_code.configure(show="" if self.var_show.get() else "•")
+    def _toggle_code(self) -> None:
+        enabled = bool(self.var_use_code.get())
+        if enabled:
+            self.code_inner.pack(anchor="w")
+            self.ent_code.configure(state="normal")
+        else:
+            self.code_inner.pack_forget()
+            self.ent_code.configure(state="disabled")
+        self._sync()
+        if self._ready:
+            self.invalidate_ping()
+
+    def _current_code(self) -> str:
+        return self.var_code.get().strip() if self.var_use_code.get() else ""
 
     def _browse_dir(self) -> None:
         path = filedialog.askdirectory(title="选择 SPT 存档目录（...\\user\\profiles）",
@@ -218,6 +240,8 @@ class ClientPanel(ttk.Frame):
 
     # ---------------- 连通
     def invalidate_ping(self) -> None:
+        if not self._ready:
+            return
         self._ping_token += 1
         self._ping_ok = False
         self.btn_upload.configure(state="disabled")
@@ -245,7 +269,7 @@ class ClientPanel(ttk.Frame):
         self.log("info", f"开始测试连通 {ip}:{port}（仅探测，不传输存档）")
 
         def work() -> None:
-            result = transfer_ping(ip, port, self.var_code.get().strip())
+            result = transfer_ping(ip, port, self._current_code())
             self._q.put(("ping", token, result))
 
         threading.Thread(target=work, daemon=True).start()
@@ -300,7 +324,7 @@ class ClientPanel(ttk.Frame):
         def work() -> None:
             result = transfer_upload(
                 self.var_ip.get().strip(), int(self.var_port.get().strip()),
-                self.var_code.get().strip(), item.path, item.profile_id,
+                self._current_code(), item.path, item.profile_id,
                 progress=progress, cancelled=self._cancel,
             )
             self._q.put(("upload_done", result, item))
@@ -370,7 +394,7 @@ class ClientPanel(ttk.Frame):
         def work() -> None:
             result = transfer_download(
                 self.var_ip.get().strip(), int(self.var_port.get().strip()),
-                self.var_code.get().strip(), item.profile_id,
+                self._current_code(), item.profile_id,
                 self.var_dir.get().strip(), progress=progress,
                 cancelled=self._cancel, confirm_meta=confirm_meta, make_backup=True,
             )
@@ -415,8 +439,12 @@ class ClientPanel(ttk.Frame):
         self.btn_download.configure(state=state if self._ping_ok else "disabled")
         self.btn_cancel.configure(state="normal" if busy else "disabled")
         if busy:
+            self.progress.pack(side="right")
+            self.progress.configure(value=0)
             self._cancel.clear()
             self.lamp.set("wait")
+        else:
+            self.progress.pack_forget()
 
     def _maybe_open_launcher(self) -> None:
         if not self.var_auto_launch.get():

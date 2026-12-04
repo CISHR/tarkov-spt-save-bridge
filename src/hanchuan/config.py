@@ -58,6 +58,7 @@ class Config:
     launcher_path: str = ""
     auto_open_launcher: bool = False
     auto_pull_after_game_exit: bool = False
+    client_auth_enabled: bool = True
 
     connect_code: str = ""
     auth_enabled: bool = True
@@ -113,6 +114,7 @@ def load_config(path: str | None = None) -> Config:
     cfg.launcher_path = _get(parser, "client", "launcher_path", "")
     cfg.auto_open_launcher = _bool(_get(parser, "client", "auto_open_launcher", "0"))
     cfg.auto_pull_after_game_exit = _bool(_get(parser, "client", "auto_pull_after_game_exit", "0"))
+    cfg.client_auth_enabled = _bool(_get(parser, "client", "use_connect_code", "1"), True)
 
     cfg.connect_code = _get(parser, "security", "connect_code", "")
     cfg.auth_enabled = _bool(_get(parser, "security", "auth_enabled", "1"), True)
@@ -173,6 +175,7 @@ def save_config(cfg: Config, path: str | None = None) -> str:
         "launcher_path": cfg.launcher_path,
         "auto_open_launcher": int(cfg.auto_open_launcher),
         "auto_pull_after_game_exit": int(cfg.auto_pull_after_game_exit),
+        "use_connect_code": int(cfg.client_auth_enabled),
     })
     _set(parser, "security", {
         "connect_code": cfg.connect_code,
