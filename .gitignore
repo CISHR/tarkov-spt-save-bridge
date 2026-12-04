@@ -16,6 +16,8 @@ build/
 dist/
 *.spec
 *.manifest
+*.exe
+*.msi
 
 # 本工具运行时产物
 config.ini
