@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import sys
 import tkinter as tk
+from tkinter import ttk
 from pathlib import Path
 
 from ..protocol import APP_VERSION
@@ -47,6 +48,57 @@ def fmt_size(num: int) -> str:
 def open_folder(path: str) -> None:
     if path and os.path.isdir(path):
         os.startfile(path)
+
+
+class ScrollFrame(ttk.Frame):
+    """带纵向滚动条的容器：窗口被压小时内容可滚动，而不是被裁掉。"""
+
+    def __init__(self, master):
+        super().__init__(master)
+        self.canvas = tk.Canvas(self, highlightthickness=0, bd=0, background="#f0f0f0",
+                                yscrollincrement=16)
+        self.vbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.vbar.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.inner = ttk.Frame(self.canvas)
+        self._window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self._bar_visible = False
+        self.inner.bind("<Configure>", self._on_inner)
+        self.canvas.bind("<Configure>", self._on_canvas)
+        self.canvas.bind("<MouseWheel>", self._on_wheel)
+
+    def _on_inner(self, _event=None) -> None:
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        self._sync_bar()
+
+    def _on_canvas(self, event) -> None:
+        self.canvas.itemconfigure(self._window, width=event.width)
+        self._sync_bar()
+
+    def _sync_bar(self) -> None:
+        needed = self.inner.winfo_reqheight() > self.canvas.winfo_height() + 2
+        if needed and not self._bar_visible:
+            self.vbar.pack(side="right", fill="y")
+            self._bar_visible = True
+        elif not needed and self._bar_visible:
+            self.vbar.pack_forget()
+            self._bar_visible = False
+            self.canvas.yview_moveto(0)
+
+    def bind_wheel(self, widget=None) -> None:
+        """把滚轮绑到面板内的普通控件；日志 Text 保留自己的滚动。"""
+        widget = widget or self.inner
+        if not isinstance(widget, tk.Text):
+            widget.bind("<MouseWheel>", self._on_wheel, add="+")
+        for child in widget.winfo_children():
+            self.bind_wheel(child)
+
+    def _on_wheel(self, event):
+        if not self._bar_visible:
+            return None
+        step = -1 if event.delta > 0 else 1
+        self.canvas.yview_scroll(step * 2, "units")
+        return "break"
 
 
 class Lamp(tk.Canvas):

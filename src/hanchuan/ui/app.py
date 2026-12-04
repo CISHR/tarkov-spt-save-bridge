@@ -11,7 +11,7 @@ from ..protocol import APP_VERSION
 from .client import ClientPanel
 from .dialogs import RoleDialog
 from .host import HostPanel
-from .widgets import apply_icon
+from .widgets import ScrollFrame, apply_icon
 
 
 class App:
@@ -23,8 +23,14 @@ class App:
 
         apply_icon(root)
         root.title(f"超级地狱传 · SPT 存档摆渡 v{APP_VERSION}")
-        root.geometry("1000x820")
-        root.minsize(920, 740)
+        screen_w = root.winfo_screenwidth()
+        screen_h = root.winfo_screenheight()
+        win_w = min(1000, max(760, screen_w - 60))
+        win_h = min(820, max(520, screen_h - 100))
+        pos_x = max(0, (screen_w - win_w) // 2)
+        pos_y = max(0, (screen_h - win_h) // 2 - 20)
+        root.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
+        root.minsize(min(900, max(760, screen_w - 40)), min(560, max(480, screen_h - 80)))
 
         if not self.cfg.role:
             role = RoleDialog(root).show()
@@ -59,8 +65,9 @@ class App:
                                font=("Microsoft YaHei UI", 10, "bold"))
         self.banner.pack(fill="x", padx=14, pady=(10, 0))
 
-        self.content = ttk.Frame(self.root)
-        self.content.pack(fill="both", expand=True)
+        self.scroll = ScrollFrame(self.root)
+        self.scroll.pack(fill="both", expand=True)
+        self.content = self.scroll.inner
 
     def _mount_panel(self) -> None:
         if self.panel is not None:
@@ -71,6 +78,7 @@ class App:
         else:
             self.panel = ClientPanel(self.content, self)
         self.panel.pack(fill="both", expand=True)
+        self.scroll.bind_wheel(self.panel)
         self.show_banner(
             "开服端：先收齐队友存档，再启动服务器" if self.cfg.role == ROLE_HOST
             else "加入端：开局前上传，散场后拉回",
