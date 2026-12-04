@@ -27,9 +27,6 @@ dependencies = []
 [project.gui-scripts]
 super-hell-save-bridge = "hanchuan.main:main"
 
-[project.urls]
-Homepage = "https://github.com/YOUR_GITHUB_USERNAME/super-hell-save-bridge"
-
 [tool.setuptools]
 package-dir = { "" = "src" }
 

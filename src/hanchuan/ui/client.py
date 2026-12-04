@@ -222,6 +222,8 @@ class ClientPanel(ttk.Frame):
         self._ping_ok = False
         self.btn_upload.configure(state="disabled")
         self.btn_download.configure(state="disabled")
+        if not self._busy:
+            self.btn_test.configure(state="normal")
         self.lamp.set("off")
         self.lbl_status.configure(text="连接参数已改变，请重新测试", foreground="#6b7280")
 
@@ -315,6 +317,10 @@ class ClientPanel(ttk.Frame):
             self.app.show_banner("上传成功，通知主机启动服务器", "ok")
             messagebox.showinfo("上传成功", "存档已上传并校验通过。\n\n通知主机：等队友到齐后再启动 FIKA。")
             self._maybe_open_launcher()
+        elif result.code == "CANCELLED":
+            self.lamp.set("wait")
+            self.lbl_status.configure(text="已取消上传", foreground="#6b7280")
+            self.log("warn", "已取消上传")
         else:
             self.lamp.set("bad")
             self.lbl_status.configure(text=f"上传失败：{result.message}", foreground="#b91c1c")
