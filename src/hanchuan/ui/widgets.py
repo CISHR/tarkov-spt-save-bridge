@@ -117,5 +117,60 @@ class Lamp(tk.Canvas):
         self.itemconfig(self._dot, fill=self.COLORS.get(state, self.COLORS["off"]))
 
 
+class ToggleSwitch(ttk.Frame):
+    """带文字的轻量滑块开关。"""
+
+    def __init__(self, master, text: str = "", variable: tk.BooleanVar | None = None,
+                 command=None, width: int = 42, height: int = 22):
+        super().__init__(master)
+        self.variable = variable if variable is not None else tk.BooleanVar(value=False)
+        self.command = command
+        self._switch_w = width
+        self._switch_h = height
+        try:
+            bg = self.winfo_toplevel().cget("background")
+        except Exception:
+            bg = "#f0f0f0"
+        self.canvas = tk.Canvas(self, width=width, height=height, bg=bg,
+                                highlightthickness=0, bd=0, cursor="hand2")
+        self.canvas.pack(side="left")
+        self.label = ttk.Label(self, text=text, cursor="hand2")
+        self.label.pack(side="left", padx=(6, 0))
+        self._track = [
+            self.canvas.create_oval(1, 1, height - 1, height - 1, outline="", fill="#cbd5e1"),
+            self.canvas.create_oval(width - height + 1, 1, width - 1, height - 1, outline="", fill="#cbd5e1"),
+            self.canvas.create_rectangle(height // 2, 1, width - height // 2, height - 1, outline="", fill="#cbd5e1"),
+        ]
+        r = height // 2 - 3
+        self._knob = self.canvas.create_oval(0, 0, r * 2, r * 2, outline="", fill="#ffffff")
+        self.canvas.bind("<Button-1>", self._click)
+        self.label.bind("<Button-1>", self._click)
+        self.variable.trace_add("write", lambda *_: self._draw())
+        self._draw()
+
+    def _click(self, _event=None):
+        self.variable.set(not bool(self.variable.get()))
+        self._draw()
+        if self.command:
+            self.command()
+        return "break"
+
+    def _draw(self) -> None:
+        on = bool(self.variable.get())
+        color = "#2563eb" if on else "#cbd5e1"
+        for part in self._track:
+            self.canvas.itemconfigure(part, fill=color)
+        r = self._switch_h // 2 - 3
+        x = self._switch_w - self._switch_h // 2 if on else self._switch_h // 2
+        self.canvas.coords(self._knob, x - r, self._switch_h // 2 - r, x + r, self._switch_h // 2 + r)
+
+    def get(self) -> bool:
+        return bool(self.variable.get())
+
+    def set(self, value: bool) -> None:
+        self.variable.set(bool(value))
+        self._draw()
+
+
 def version_text() -> str:
     return f"v{APP_VERSION}"

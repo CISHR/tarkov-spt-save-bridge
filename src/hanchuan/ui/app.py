@@ -55,8 +55,6 @@ class App:
         left = ttk.Frame(header)
         left.pack(side="left", fill="x", expand=True)
         ttk.Label(left, text="超级地狱传", font=("Microsoft YaHei UI", 18, "bold")).pack(side="left")
-        self.lbl_role = ttk.Label(left, text="", font=("Microsoft YaHei UI", 10, "bold"))
-        self.lbl_role.pack(side="left", padx=(12, 0))
 
         ttk.Label(header, text=f"v{APP_VERSION}", foreground="#9ca3af").pack(side="right", padx=(0, 12))
 
@@ -71,7 +69,6 @@ class App:
     def _mount_panel(self) -> None:
         if self.panel is not None:
             self.panel.destroy()
-        self._update_role_label()
         if self.cfg.role == ROLE_HOST:
             self.panel = HostPanel(self.content, self)
         else:
@@ -79,16 +76,10 @@ class App:
         self.panel.pack(fill="both", expand=True)
         self.scroll.bind_wheel(self.panel)
         self.show_banner(
-            "开服端：先收齐队友存档，再启动服务器" if self.cfg.role == ROLE_HOST
-            else "加入端：开局前上传，散场后拉回",
+            "先收齐队友存档，再启动服务器" if self.cfg.role == ROLE_HOST
+            else "开局前上传，散场后拉回",
             "idle",
         )
-
-    def _update_role_label(self) -> None:
-        if self.cfg.role == ROLE_HOST:
-            self.lbl_role.configure(text="开服端", foreground="#b45309")
-        else:
-            self.lbl_role.configure(text="加入端", foreground="#0e7490")
 
     def show_banner(self, text: str, level: str = "idle") -> None:
         colors = {
@@ -107,8 +98,8 @@ class App:
             self._banner_after = None
         if level != "idle":
             self._banner_after = self.root.after(8000, lambda: self.show_banner(
-                "开服端：先收齐队友存档，再启动服务器" if self.cfg.role == ROLE_HOST
-                else "加入端：开局前上传，散场后拉回", "idle"))
+                "先收齐队友存档，再启动服务器" if self.cfg.role == ROLE_HOST
+                else "开局前上传，散场后拉回", "idle"))
 
     def on_close(self) -> None:
         if self.panel is not None and self.panel.busy():

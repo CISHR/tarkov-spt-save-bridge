@@ -14,7 +14,7 @@ from .. import winproc
 from ..config import Config, ensure_host_code, save_config
 from ..profiles import ProfileInfo, scan_profiles
 from ..transfer import MODE_RECEIVE, MODE_SERVE, TransferServer
-from .widgets import Lamp, fmt_size, open_folder
+from .widgets import Lamp, ToggleSwitch, fmt_size, open_folder
 
 
 class HostPanel(ttk.Frame):
@@ -66,24 +66,22 @@ class HostPanel(ttk.Frame):
         ttk.Label(row2, text="监听端口").pack(side="left")
         self.var_port = tk.StringVar()
         self.ent_port = ttk.Entry(row2, textvariable=self.var_port, width=8)
-        self.ent_port.pack(side="left", padx=(8, 16))
-        ttk.Label(row2, text="绑定地址").pack(side="left")
-        self.var_bind = tk.StringVar()
-        self.cmb_bind = ttk.Combobox(row2, textvariable=self.var_bind, state="readonly", width=22,
-                                     values=["仅本机（推荐，隧道）", "局域网（0.0.0.0）"])
-        self.cmb_bind.pack(side="left", padx=(8, 0))
+        self.ent_port.pack(side="left", padx=(8, 0))
 
         row3 = ttk.Frame(box)
         row3.pack(fill="x", pady=(8, 0))
-        ttk.Label(row3, text="连接码").pack(side="left")
-        self.var_code = tk.StringVar()
-        self.ent_code = ttk.Entry(row3, textvariable=self.var_code, width=10)
-        self.ent_code.pack(side="left", padx=(8, 6))
-        ttk.Button(row3, text="复制", width=6, command=self._copy_code).pack(side="left", padx=(8, 0))
-        ttk.Button(row3, text="换一个", width=8, command=self._regen_code).pack(side="left", padx=(6, 0))
         self.var_auth = tk.BooleanVar(value=True)
-        ttk.Checkbutton(row3, text="启用连接码", variable=self.var_auth,
-                        command=self._toggle_auth).pack(side="left", padx=(12, 0))
+        self.sw_auth = ToggleSwitch(row3, text="使用连接码", variable=self.var_auth,
+                                    command=self._toggle_auth)
+        self.sw_auth.pack(side="left")
+        self.code_row = ttk.Frame(row3)
+        self.code_row.pack(side="left", padx=(12, 0))
+        ttk.Label(self.code_row, text="连接码").pack(side="left")
+        self.var_code = tk.StringVar()
+        self.ent_code = ttk.Entry(self.code_row, textvariable=self.var_code, width=10)
+        self.ent_code.pack(side="left", padx=(8, 6))
+        ttk.Button(self.code_row, text="复制", width=6, command=self._copy_code).pack(side="left", padx=(8, 0))
+        ttk.Button(self.code_row, text="换一个", width=8, command=self._regen_code).pack(side="left", padx=(6, 0))
 
         # 控制
         box2 = ttk.LabelFrame(outer, text=" 运行状态 ", padding=10)
@@ -147,7 +145,6 @@ class HostPanel(ttk.Frame):
         cfg = self.cfg
         self.var_dir.set(cfg.host_profile_dir)
         self.var_port.set(cfg.listen_port)
-        self.var_bind.set("局域网（0.0.0.0）" if cfg.bind_host == "0.0.0.0" else "仅本机（推荐，隧道）")
         self.var_auth.set(cfg.auth_enabled)
         if cfg.auth_enabled and not cfg.connect_code:
             ensure_host_code(cfg)
@@ -165,7 +162,6 @@ class HostPanel(ttk.Frame):
         cfg = self.cfg
         cfg.host_profile_dir = self.var_dir.get().strip()
         cfg.listen_port = self.var_port.get().strip()
-        cfg.bind_host = "0.0.0.0" if self.var_bind.get().startswith("局域网") else "127.0.0.1"
         cfg.auth_enabled = bool(self.var_auth.get())
         cfg.connect_code = self.var_code.get().strip()
         cfg.server_path = self.var_server.get().strip()
@@ -177,9 +173,15 @@ class HostPanel(ttk.Frame):
     # ---------------- 小动作
     def _toggle_auth(self) -> None:
         enabled = bool(self.var_auth.get())
-        self.ent_code.configure(state="normal" if enabled else "disabled")
-        if enabled and not self.var_code.get().strip():
-            self._regen_code()
+        if enabled:
+            self.code_row.pack(side="left", padx=(12, 0))
+            self.ent_code.configure(state="normal")
+            if not self.var_code.get().strip():
+                self._regen_code()
+        else:
+            self.code_row.pack_forget()
+            self.ent_code.configure(state="disabled")
+        self._sync()
 
     def _regen_code(self) -> None:
         from ..protocol import gen_connect_code
@@ -195,8 +197,8 @@ class HostPanel(ttk.Frame):
         if not code:
             return
         self.root.clipboard_clear()
-        self.root.clipboard_append(code)
-        self.log("info", "连接码已复制到剪贴板")
+        self.root.clipboard_append(f"连接码：{code}")
+        self.log("info", "连接码已复制到剪贴板（含“连接码：”前缀）")
 
     def _browse_dir(self) -> None:
         path = filedialog.askdirectory(title="选择 SPT 存档目录（...\\user\\profiles）",
@@ -245,7 +247,7 @@ class HostPanel(ttk.Frame):
             messagebox.showwarning("请先关闭 SPT 服务器",
                                    f"检测到 {hit} 正在运行。\n接收/回传与 FIKA 互斥，请先关闭服务器。")
             return
-        bind = "0.0.0.0" if self.var_bind.get().startswith("局域网") else "127.0.0.1"
+        bind = "0.0.0.0" if self.cfg.bind_host == "0.0.0.0" else "127.0.0.1"
         try:
             self.server.start(port, bind)
         except OSError as exc:
@@ -255,7 +257,6 @@ class HostPanel(ttk.Frame):
             return
         self.btn_receive.configure(text="停止接收" if not serve else "停止回传", state="normal")
         self.ent_port.configure(state="disabled")
-        self.cmb_bind.configure(state="disabled")
         self.lamp.set("ok")
         mode = "收档" if self.var_mode.get() == MODE_RECEIVE else "回传"
         self.lbl_status.configure(text=f"{'回传中' if serve else '接收中'} · {bind}:{port} · {mode}", foreground="#15803d")
@@ -282,7 +283,6 @@ class HostPanel(ttk.Frame):
         self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="disabled")
         self.ent_port.configure(state="normal")
-        self.cmb_bind.configure(state="readonly")
         self.lamp.set("off")
         self.lbl_status.configure(text="已停止回传" if was_serve else "已停止接收", foreground="#6b7280")
         self.log("info", f"停止{'回传' if was_serve else '接收'} {port}")
