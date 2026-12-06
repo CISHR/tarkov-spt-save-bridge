@@ -31,9 +31,14 @@ class _BaseDialog(tk.Toplevel):
 
     def _center(self) -> None:
         self.update_idletasks()
-        x = self._owner.winfo_rootx() + (self._owner.winfo_width() - self._width) // 2
-        y = self._owner.winfo_rooty() + (self._owner.winfo_height() - self._height) // 3
-        self.geometry(f"{self._width}x{self._height}+{max(0, x)}+{max(0, y)}")
+        # 高 DPI / 大字体下，固定高度会把底部按钮裁掉；按内容实际需求放大。
+        width = max(self._width, self.winfo_reqwidth())
+        height = max(self._height, self.winfo_reqheight())
+        width = min(width, max(200, self.winfo_screenwidth() - 32))
+        height = min(height, max(200, self.winfo_screenheight() - 96))
+        x = self._owner.winfo_rootx() + (self._owner.winfo_width() - width) // 2
+        y = self._owner.winfo_rooty() + (self._owner.winfo_height() - height) // 3
+        self.geometry(f"{width}x{height}+{max(0, x)}+{max(0, y)}")
 
     def show(self):
         self._center()
@@ -169,6 +174,12 @@ class UploadConfirmDialog(_BaseDialog):
             ("最后修改", info.mtime_text),
             ("目标主机", target),
         ]
+        # 先占住底部，窗口被系统缩放压矮时也不会把确认按钮裁掉。
+        btns = ttk.Frame(outer)
+        btns.pack(side="bottom", fill="x", pady=(20, 0))
+        ttk.Button(btns, text="取消", width=10, command=self._cancel).pack(side="right")
+        ttk.Button(btns, text="确认上传", width=12, command=self._ok).pack(side="right", padx=(0, 8))
+
         body = ttk.Frame(outer)
         body.pack(fill="x")
         for index, (key, value) in enumerate(rows):
@@ -177,10 +188,6 @@ class UploadConfirmDialog(_BaseDialog):
             ttk.Label(body, text=value, font=("Microsoft YaHei UI", 10, "bold")).grid(
                 row=index, column=1, sticky="w", pady=4)
 
-        btns = ttk.Frame(outer)
-        btns.pack(fill="x", pady=(20, 0))
-        ttk.Button(btns, text="取消", width=10, command=self._cancel).pack(side="right")
-        ttk.Button(btns, text="确认上传", width=12, command=self._ok).pack(side="right", padx=(0, 8))
         self.bind("<Return>", lambda _e: self._ok())
         self.bind("<Escape>", lambda _e: self._cancel())
         localize_tree(self)
@@ -228,6 +235,12 @@ class DownloadConfirmDialog(_BaseDialog):
             ("主机存档", f"{fmt_size(remote_size)} · {remote_time}"),
             ("SHA256", str(meta.get("sha256") or "")[:16] + "…"),
         ]
+        # 先占住底部，窗口被系统缩放压矮时也不会把确认按钮裁掉。
+        btns = ttk.Frame(outer)
+        btns.pack(side="bottom", fill="x", pady=(22, 0))
+        ttk.Button(btns, text="取消", width=10, command=self._cancel).pack(side="right")
+        ttk.Button(btns, text="确认拉取", width=12, command=self._ok).pack(side="right", padx=(0, 8))
+
         body = ttk.Frame(outer)
         body.pack(fill="x")
         for index, (key, value) in enumerate(rows):
@@ -236,10 +249,6 @@ class DownloadConfirmDialog(_BaseDialog):
             ttk.Label(body, text=value, font=("Microsoft YaHei UI", 10, "bold")).grid(
                 row=index, column=1, sticky="w", pady=6)
 
-        btns = ttk.Frame(outer)
-        btns.pack(fill="x", pady=(22, 0))
-        ttk.Button(btns, text="取消", width=10, command=self._cancel).pack(side="right")
-        ttk.Button(btns, text="确认拉取", width=12, command=self._ok).pack(side="right", padx=(0, 8))
         self.bind("<Return>", lambda _e: self._ok())
         self.bind("<Escape>", lambda _e: self._cancel())
         localize_tree(self)

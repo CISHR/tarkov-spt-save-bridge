@@ -13,7 +13,7 @@ import struct
 from typing import BinaryIO, Callable
 
 PROTO_VERSION = 2
-APP_VERSION = "0.2.4"
+APP_VERSION = "0.2.5"
 
 MAX_HEADER = 64 * 1024
 MAX_BODY = 64 * 1024 * 1024
