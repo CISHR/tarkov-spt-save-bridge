@@ -32,6 +32,9 @@ class I18nTest(unittest.TestCase):
         self.assertIn(path, text)
         self.assertIn("Server started", text)
 
+    def test_conflict_primary_text_is_english(self) -> None:
+        self.assertEqual(i18n.tr("未覆盖 · 需处理"), "Not overwritten · action needed")
+
     def test_exact_translation_does_not_touch_user_text(self) -> None:
         self.assertEqual(i18n.tr_exact("存档"), "存档")
         self.assertEqual(i18n.tr_exact("玩家："), "Player: ")

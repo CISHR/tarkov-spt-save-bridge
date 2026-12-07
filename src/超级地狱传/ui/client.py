@@ -40,6 +40,7 @@ class ClientPanel(ttk.Frame):
         self._refresh_job: str | None = None
         self._uploaded = False
         self._downloaded = False
+        self._download_conflict = False
         self._waiting_for_host = False
         self._auto_action = False
         self._ping_inflight = False
@@ -384,7 +385,10 @@ class ClientPanel(ttk.Frame):
             else:
                 button.configure(text=tr("上传本机存档"), state="normal")
         elif self._host_mode == MODE_SERVE:
-            if self._downloaded:
+            if self._download_conflict:
+                # 冲突时主机档被另存、本机档未覆盖；绝不能显示“可以进入游戏”。
+                button.configure(text=tr("未覆盖 · 需处理"), state="disabled")
+            elif self._downloaded:
                 button.configure(text=tr("已拉取 · 可以进入游戏"), state="disabled")
             else:
                 button.configure(text=tr("拉取最新存档"), state="normal")
@@ -465,6 +469,7 @@ class ClientPanel(ttk.Frame):
         self._ping_inflight = False
         self._uploaded = False
         self._downloaded = False
+        self._download_conflict = False
         self._waiting_for_host = False
         self._auto_action = False
         self.btn_upload.configure(state="disabled")
@@ -542,8 +547,10 @@ class ClientPanel(ttk.Frame):
                 if mode == MODE_RECEIVE:
                     self._uploaded = False
                     self._downloaded = False
+                    self._download_conflict = False
                 elif mode == MODE_SERVE:
                     self._downloaded = False
+                    self._download_conflict = False
             if mode == MODE_RECEIVE:
                 if not self._quiet_ping or changed:
                     self._set_status(tr("已连接 · 主机正在收档，可以上传") + suffix, "#15803d", "ok")
@@ -592,6 +599,7 @@ class ClientPanel(ttk.Frame):
         self._host_mode = mode
         self._uploaded = False
         self._downloaded = False
+        self._download_conflict = False
         self.btn_upload.configure(state="normal" if self._can_upload() else "disabled")
         self.btn_download.configure(state="normal" if self._can_download() else "disabled")
         if mode == MODE_SERVE:
@@ -723,6 +731,7 @@ class ClientPanel(ttk.Frame):
             self._downloaded = True
             backup = result.data.get("backup") or ""
             conflict = bool(result.data.get("conflict"))
+            self._download_conflict = conflict
             if conflict:
                 path = result.data.get("path") or ""
                 self._set_status(tr("本机存档较新，主机存档已另存"), "#b45309", "warn")

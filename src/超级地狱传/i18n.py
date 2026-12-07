@@ -550,6 +550,7 @@ EN.update({
     "已上传 · 等待主机开服": "Uploaded · waiting for host",
     "上传本机存档": "Upload local save",
     "已拉取 · 可以进入游戏": "Downloaded · ready to play",
+    "未覆盖 · 需处理": "Not overwritten · action needed",
     "等待主机恢复…": "Waiting for host…",
     "重新连接主机": "Reconnect to host",
     "未找到存档，请先点击“刷新”": "No save found. Click Refresh first.",
