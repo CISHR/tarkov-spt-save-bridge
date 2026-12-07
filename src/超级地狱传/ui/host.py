@@ -91,7 +91,7 @@ class HostPanel(ttk.Frame):
         )
         self.btn_primary.pack(side="left")
 
-        conn_box = ttk.LabelFrame(hero, text=" 连接信息（发给队友） ", padding=8)
+        conn_box = ttk.LabelFrame(hero, text=" 本机监听 ", padding=8)
         conn_box.pack(fill="x", pady=(12, 0))
         self.var_auth = tk.BooleanVar(value=False)
         self.var_conn = tk.StringVar()
@@ -439,14 +439,16 @@ class HostPanel(ttk.Frame):
             pass
 
     def _connection_text(self) -> str:
-        bind = self.var_ip.get().strip() or DEFAULT_BIND
+        # 这里只显示本机监听端口。绑定地址（默认 127.0.0.1）不能当作队友
+        # 可连接地址展示，否则小白会原样转发给自己，导致所有人连不上。
         port = self.var_port.get().strip()
-        lines = [tr("连接地址："), f"  {bind}:{port}"]
+        lines = [tr("本地端口：") + port]
         code = self.var_code.get().strip()
         if self.var_auth.get() and code:
             lines.append(f"{tr('连接码：')}{code}")
         else:
             lines.append(tr("连接码：未启用"))
+        lines.append(tr("队友要连你：先开隧道，把隧道地址告诉他"))
         return "\n".join(lines)
 
     def _refresh_connection_info(self) -> None:

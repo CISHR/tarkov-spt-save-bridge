@@ -112,6 +112,10 @@ EN: dict[str, str] = {
     "换一个": "New",
     "复制连接": "Copy",
     "连接地址：": "Address: ",
+    " 本机监听 ": " Local listening ",
+    "本地端口：": "Local port: ",
+    "队友要连你：先开隧道，把隧道地址告诉他":
+        "For teammates to join: start a tunnel and give them the tunnel address",
     "连接码：未启用": "Connection code: disabled",
     "没有可用的连接地址。请填写“对外地址”，或检查监听 IP。":
         "No usable connection address. Fill in the advertised address or check the listen IP.",

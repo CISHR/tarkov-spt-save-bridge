@@ -32,6 +32,11 @@ class I18nTest(unittest.TestCase):
         self.assertIn(path, text)
         self.assertIn("Server started", text)
 
+    def test_tunnel_hint_is_english(self) -> None:
+        self.assertEqual(i18n.tr("本地端口："), "Local port: ")
+        self.assertNotRegex(
+            i18n.tr("队友要连你：先开隧道，把隧道地址告诉他"), r"[\u4e00-\u9fff]")
+
     def test_conflict_primary_text_is_english(self) -> None:
         self.assertEqual(i18n.tr("未覆盖 · 需处理"), "Not overwritten · action needed")
 
