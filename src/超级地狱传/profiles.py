@@ -141,8 +141,33 @@ def backup_file(path: str) -> str | None:
     return backup
 
 
-def replace_with_temp(temp_path: str, target_path: str, make_backup: bool = True) -> str | None:
-    """先备份旧档，再原子替换。返回备份路径（没有旧档则 None）。"""
+def snapshot_file(path: str, keep: int = 10) -> str | None:
+    """覆盖前按时间留存快照，避免单份 .bak 被后续操作覆盖。"""
+    if not os.path.isfile(path):
+        return None
+    profile_id = profile_id_from_path(path)
+    root = os.path.join(os.path.dirname(path), "backups", profile_id)
+    os.makedirs(root, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    dest = os.path.join(root, f"{stamp}.json")
+    shutil.copy2(path, dest)
+    try:
+        names = sorted(
+            name for name in os.listdir(root)
+            if name.lower().endswith(".json") and os.path.isfile(os.path.join(root, name))
+        )
+        for name in names[:-max(1, keep)]:
+            os.remove(os.path.join(root, name))
+    except OSError:
+        pass
+    return dest
+
+
+def replace_with_temp(temp_path: str, target_path: str, make_backup: bool = True,
+                      make_snapshot: bool = True) -> str | None:
+    """先备份旧档，再原子替换。返回 .bak 路径（没有旧档则 None）。"""
     backup = backup_file(target_path) if make_backup else None
+    if make_snapshot:
+        snapshot_file(target_path)
     os.replace(temp_path, target_path)
     return backup

@@ -407,6 +407,149 @@ EN.update({
     "系统找不到指定的文件": "the system cannot find the file specified",
     "系统找不到指定的路径": "the system cannot find the path specified",
     "另一个程序正在使用此文件": "the file is in use by another process",
+
+    # 零注意力界面
+    " 一键联机 ": " One-click join ",
+    " 一键开服 ": " One-click host ",
+    " 主机发来的连接信息（可选） ": " Connection details from host (optional) ",
+    " 存档与连接（高级） ": " Save & connection (advanced) ",
+    " 监听与存档（高级） ": " Listen & saves (advanced) ",
+    " 把这段发给队友 ": " Send this to teammates ",
+    "我的存档": "My save",
+    "连接主机": "Connect to host",
+    "先选择一个存档": "Choose a save first",
+    "上传我的存档": "Upload my save",
+    "已上传，等主机开服": "Uploaded · waiting for host",
+    "拉取最新存档": "Download latest save",
+    "已拉取，可以进游戏": "Downloaded · ready to play",
+    "等待主机准备好": "Waiting for host",
+    "正在传输…": "Transferring…",
+    "使用这段信息": "Use this info",
+    "仅测试连接": "Test only",
+    "手动上传": "Manual upload",
+    "手动拉取": "Manual download",
+    "开始收档": "Start collecting",
+    "散场并回传": "Wrap up & serve",
+    "等待队友拉取": "Waiting for teammates",
+    "复制给队友": "Copy for teammates",
+    "显示高级设置 ▸": "Show advanced ▸",
+    "收起高级设置 ▴": "Hide advanced ▴",
+    "显示日志 ▸": "Show log ▸",
+    "收起日志 ▾": "Hide log ▾",
+    "程序会自动判断该上传还是拉取；你只需要选存档，然后点下面的大按钮。":
+        "The app decides whether to upload or download. Pick a save, then press the big button.",
+    "点下面的大按钮开始收档；队友上传完，再点同一个按钮启动服务器。":
+        "Press the big button to start collecting. After teammates upload, press it again to start the server.",
+    "还没有连接主机": "Not connected to host",
+    "没有存档": "No save",
+    "请先选择要上传的存档文件。": "Choose the save you want to upload first.",
+    "请先选择本机对应的玩家存档。": "Choose the matching local save first.",
+    "没找到存档，先点「刷新」": "No save found. Click Refresh first.",
+    "如果一直找不到，打开「高级设置」重新选 profiles 文件夹。":
+        "If it still cannot find one, open Advanced and choose the profiles folder.",
+    "主机还没准备好，等它点「开始收档」":
+        "Host is not ready yet. Wait for it to click Start collecting.",
+    "没认出地址。把主机发来的整段文字原样粘进来，不要只粘一半。":
+        "Could not find an address. Paste the host's whole message, not just half of it.",
+    "已识别主机 ": "Host found: ",
+    "。点下面的大按钮即可。": ". Press the big button below.",
+    "从粘贴内容识别连接：": "Connection parsed from pasted text: ",
+    "连接信息变了，点大按钮重新连接":
+        "Connection details changed. Press the big button to reconnect.",
+    "端口不对。点「使用这段信息」重新粘一次主机发的内容。":
+        "Wrong port. Click Use this info and paste the host's message again.",
+    "还没有主机地址。把主机发来的连接信息粘到下面。":
+        "No host address yet. Paste the host's connection details below.",
+    "正在连接主机…": "Connecting to host…",
+    "连上了 · 主机正在收档，可以上传": "Connected · host is collecting; you can upload",
+    "连上了 · 主机已散场，可以拉取": "Connected · host is serving; you can download",
+    "连上了 · 等主机选好模式": "Connected · waiting for host mode",
+    "主机已切换到回传模式，现在可以拉取":
+        "Host switched to return mode; download is available now.",
+    "主机已切回收档模式，现在可以上传":
+        "Host switched back to collecting; upload is available now.",
+    "上传成功 · 等主机开服": "Upload complete · wait for host to start",
+    "已取消上传": "Upload cancelled",
+    "上传没成功。先点大按钮重试；还不行让主机看日志。":
+        "Upload failed. Press the big button to retry; if it keeps failing, ask the host to check the log.",
+    "本机存档比主机新，已把主机档另存一份":
+        "Your local save is newer; the host's save was stored separately",
+    "你的本机进度没有被动。主机档已另存，想用主机档再打开高级设置手动处理。":
+        "Your local progress was not touched. The host's save is stored separately; use Advanced if you want it.",
+    "拉取成功 · 可以进游戏": "Download complete · ready to play",
+    "存档已拉回并通过校验，可以离线单机游玩。":
+        "The save was downloaded and verified. You can play offline now.",
+    "已取消拉取": "Download cancelled",
+    "拉取没成功。本机旧档没动，点大按钮重试。":
+        "Download failed. Your old save was not touched. Press the big button to retry.",
+    "服务器运行中 · 打完后点「散场并回传」":
+        "Server running · press Wrap up & serve after the match",
+    "服务器已经开了。让队友进游戏；打完后你点上面的大按钮散场。":
+        "The server is running. Let teammates join; press the big button to wrap up after the match.",
+    "已经散场，等队友点「拉取最新存档」。":
+        "Return mode is active. Wait for teammates to click Download latest save.",
+    "已复制。把这段原样发给队友，他们粘进客户端就行。":
+        "Copied. Send it to teammates and let them paste it into the client.",
+    "先在高级设置里填好监听端口。": "Set a valid listen port in Advanced first.",
+    "先在高级设置里生成连接码。": "Generate a connection code in Advanced first.",
+    "自动找到服务器：": "Server found automatically: ",
+    "自动找到存档目录：": "Save folder found automatically: ",
+
+    # 人话错误
+    "这个地址不属于这台电脑。把主机刚发的连接信息重新粘一次；还不行让主机点「复制连接」。":
+        "This address does not belong to this PC. Paste the host's latest connection details again; if it still fails, ask the host to press Copy.",
+    "端口被别的程序占了。先关掉游戏和 SPT 服务器再试；还不行让主机在高级设置里换端口。":
+        "The port is used by another program. Close the game and SPT server, then retry; if it still fails, change the port in Advanced.",
+    "主机现在没开接收。等主机点「开始收档」后，再点一次。":
+        "The host is not collecting right now. Wait for it to click Start collecting, then try again.",
+    "网络没通。先确认主机在线；还不行换一个樱花节点，让主机重新复制连接信息。":
+        "Network is not reachable. Check that the host is online; if not, switch the Sakura node and copy the details again.",
+    "连接被中途断开。点一次重试；反复出现就让主机检查隧道。":
+        "The connection dropped. Retry once; if it keeps happening, ask the host to check the tunnel.",
+    "主机还在跑服务器。等主机点「散场」后再拉取。":
+        "The host is still running the server. Wait for it to wrap up, then download.",
+    "两边版本不一样。用主机发的同一个 exe，别一边新一边旧。":
+        "The two sides use different versions. Use the same exe the host sent.",
+    "存档目录找不到。打开「高级设置」重新选一次 profiles 文件夹。":
+        "Save folder not found. Open Advanced and choose the profiles folder again.",
+    "没找到存档。先进一次游戏再出来，点「刷新」。":
+        "No save found. Start the game once, exit, then click Refresh.",
+    "文件传坏了，本机旧档没有动。点一次重试。":
+        "The file was corrupted; your old save was not touched. Retry once.",
+    "连接码不对。让主机重新复制连接信息，再粘一次。":
+        "Wrong connection code. Ask the host to copy the details again and paste them.",
+    "主机现在的状态和这个操作对不上。等几秒再点一次。":
+        "The host state does not match this action. Wait a few seconds and try again.",
+    "没成功，但没拿到具体原因。点一次重试；还不行让主机看日志。":
+        "Failed without a clear reason. Retry once; if it still fails, ask the host to check the log.",
+    "没成功：": "Failed: ",
+    "。点重试；还不行把这句话发给主机。":
+        ". Retry; if it still fails, send this message to the host.",
+    "打开备份": "Open backups",
+    "没有存档目录": "No save folder",
+    "先选择存档目录。": "Choose a save folder first.",
+    "打不开备份": "Cannot open backups",
+    "无法创建备份目录：": "Could not create the backup folder: ",
+    "检测到 ": "Detected ",
+    " 还在运行": " is still running",
+    "先把游戏和 SPT 服务器完全关掉，再点大按钮。":
+        "Close the game and SPT server completely, then press the big button.",
+    "游戏还在运行：": "The game is still running: ",
+    "先完全退出游戏，再点大按钮；不然存档可能写一半。":
+        "Exit the game completely first, then press the big button; otherwise the save may be half-written.",
+    "先完全退出游戏，再拉取；不然会覆盖正在使用的存档。":
+        "Exit the game completely before downloading; otherwise the save in use may be overwritten.",
+    "端口没起来。先关掉游戏/服务器；还不行在高级设置换一个端口。":
+        "The port did not open. Close the game/server first; if it still fails, change the port in Advanced.",
+    "主机已散场，可以拉取": "Host is serving; you can download",
+    "主机正在收档，可以上传": "Host is collecting; you can upload",
+    "等主机回来…": "Waiting for host…",
+    "主机开服中或暂时离线，散场后会自动恢复":
+        "Host is starting the server or offline; it will recover automatically after the match.",
+    "主机暂时离线（可能正在开服）；程序会继续自动重试":
+        "Host is temporarily offline (probably starting the server); retrying automatically.",
+    "FIKA 网络配置已自动同步；队友进大厅后应该能正常进战局。":
+        "FIKA network settings were synced automatically; teammates should be able to enter the raid.",
 })
 
 _SHORT_PHRASES = {

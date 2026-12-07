@@ -14,6 +14,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from 超级地狱传.protocol import ProtocolError, recv_frame  # noqa: E402
+from 超级地狱传.fika import sync_fika_backend  # noqa: E402
 from 超级地狱传.transfer import (  # noqa: E402
     MODE_RECEIVE,
     MODE_SERVE,
@@ -136,6 +137,37 @@ class TransferTest(unittest.TestCase):
         self.assertEqual(self.read_json(self.client_file + ".bak")["info"]["nickname"], "Local")
         self.assertEqual(self.read_json(self.client_file)["info"]["nickname"], "Host")
 
+    def test_download_does_not_overwrite_newer_local(self) -> None:
+        server = self.start(MODE_SERVE)
+        self.write_json(self.host_file, profile_doc(nickname="Host", marker="old-host"))
+        self.write_json(self.client_file, profile_doc(nickname="Local", marker="new-local"))
+        old = 1_700_000_000
+        os.utime(self.host_file, (old, old))
+        result = download(
+            "127.0.0.1", server.port, CODE, PID, self.client_dir,
+            confirm_meta=lambda meta: True, protect_newer_local=True,
+        )
+        self.assertTrue(result.ok, result.message)
+        self.assertTrue(result.data.get("conflict"))
+        self.assertEqual(self.read_json(self.client_file)["info"]["nickname"], "Local")
+        alt = result.data.get("path")
+        self.assertNotEqual(alt, self.client_file)
+        self.assertTrue(os.path.isfile(alt))
+        self.assertEqual(self.read_json(alt)["info"]["nickname"], "Host")
+
+    def test_upload_keeps_rolling_snapshots(self) -> None:
+        server = self.start(MODE_RECEIVE)
+        for index in range(3):
+            self.write_json(self.client_file, profile_doc(nickname=f"v{index}", marker=str(index)))
+            result = upload("127.0.0.1", server.port, CODE, self.client_file, PID)
+            self.assertTrue(result.ok, result.message)
+        backup_root = os.path.join(self.host_dir, "backups", PID)
+        snapshots = [
+            name for name in os.listdir(backup_root)
+            if name.endswith(".json")
+        ]
+        self.assertGreaterEqual(len(snapshots), 2)
+
     def test_download_rejected(self) -> None:
         server = self.start(MODE_SERVE, ask_download=lambda info: False)
         self.write_json(self.host_file, profile_doc())
@@ -181,6 +213,36 @@ class TransferTest(unittest.TestCase):
                           confirm_meta=lambda meta: True)
         self.assertFalse(result.ok)
         self.assertEqual(result.code, "BAD_NAME")
+
+    def test_sync_fika_backend_with_backup(self) -> None:
+        runtime = os.path.join(self.tmp, "SPT_Runtime")
+        fika_dir = os.path.join(
+            runtime, "user", "mods", "fika-server", "assets", "configs"
+        )
+        os.makedirs(fika_dir)
+        path = os.path.join(fika_dir, "fika.jsonc")
+        original = (
+            "{\n"
+            "  // keep this comment\n"
+            '  "backendIp": "183.131.59.250",\n'
+            '  "backendPort": 64542\n'
+            "}\n"
+        )
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(original)
+        result = sync_fika_backend(
+            os.path.join(runtime, "SPT.Server.exe"), "", "112.17.30.188", 64542
+        )
+        self.assertEqual(result.status, "fixed")
+        self.assertTrue(os.path.isfile(result.backup))
+        with open(path, "r", encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn('"backendIp": "112.17.30.188"', text)
+        self.assertIn("// keep this comment", text)
+
+    def test_sync_fika_skips_local_bind(self) -> None:
+        result = sync_fika_backend("", "", "127.0.0.1", 64542)
+        self.assertEqual(result.status, "skipped")
 
 
 if __name__ == "__main__":

@@ -205,6 +205,7 @@ def download(
     cancelled: threading.Event | None = None,
     confirm_meta: Callable[[dict], bool] | None = None,
     make_backup: bool = True,
+    protect_newer_local: bool = False,
 ) -> Result:
     if not profiles.safe_profile_id(profile_id):
         return Result(False, "BAD_NAME", tr("玩家 ID 格式不合法"))
@@ -227,6 +228,25 @@ def download(
         if not isinstance(size, int) or not 0 < size <= MAX_BODY or len(remote_hash) != 64:
             return Result(False, "PROTOCOL", tr("对面返回的元信息不合法"))
 
+        target = os.path.join(dest_dir, profile_id + ".json")
+        original_target = target
+        conflict = False
+        remote_mtime = meta.get("mtime")
+        if (
+            protect_newer_local
+            and isinstance(remote_mtime, (int, float))
+            and os.path.isfile(target)
+        ):
+            try:
+                local_mtime = os.path.getmtime(target)
+            except OSError:
+                local_mtime = 0.0
+            # 主机档明显更旧时，不覆盖本机进度，另存一份让玩家自己决定。
+            if local_mtime > float(remote_mtime) + 60:
+                stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+                target = os.path.join(dest_dir, f"{profile_id}.remote-{stamp}.json")
+                conflict = True
+
         if confirm_meta and not confirm_meta(meta):
             send_frame(sock, {"type": "cancel"})
             return Result(False, "CANCELLED", tr("已取消拉取"))
@@ -237,7 +257,6 @@ def download(
             return Result(False, "PROTOCOL", tr("对面发来的文件长度不对"))
 
         sock.settimeout(180.0)
-        target = os.path.join(dest_dir, profile_id + ".json")
         temp = target + ".receiving"
         try:
             digest = recv_body_to_file(
@@ -282,9 +301,11 @@ def download(
         return Result(True, "OK", tr("拉取成功"), {
             "profile_id": profile_id,
             "path": target,
+            "original_path": original_target,
             "backup": backup or "",
             "size": size,
             "sha256": digest,
+            "conflict": conflict,
         })
     except InterruptedError:
         return Result(False, "CANCELLED", tr("已取消拉取"))

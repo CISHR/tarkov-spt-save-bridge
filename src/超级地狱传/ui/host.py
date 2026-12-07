@@ -9,15 +9,16 @@ import shutil
 import socket
 import subprocess
 import tempfile
-import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from .. import winproc
 from ..config import Config, ensure_host_code, save_config
+from ..fika import sync_fika_backend
 from ..i18n import tr
 from ..profiles import read_profile
 from ..transfer import MODE_RECEIVE, MODE_SERVE, TransferServer
+from .friendly import friendly_error
 from .widgets import Lamp, ToggleSwitch, fmt_size, localize_tree, open_folder
 
 
@@ -33,6 +34,7 @@ class HostPanel(ttk.Frame):
         self._server_poll_job: str | None = None
         self._team: dict[str, str] = {}
         self._mode = MODE_RECEIVE
+        self._server_finished = False
         # 网络线程只读这些普通字段，绝不直接访问 Tk 变量。
         self._profile_dir_snapshot = ""
         self._code_snapshot = ""
@@ -56,8 +58,64 @@ class HostPanel(ttk.Frame):
         outer = ttk.Frame(self, padding=14)
         outer.pack(fill="both", expand=True)
 
-        # 配置
-        box = ttk.LabelFrame(outer, text=" 监听与存档 ", padding=10)
+        hero = ttk.LabelFrame(outer, text=" 一键开服 ", padding=14)
+        hero.pack(fill="x")
+        self.lbl_hint = ttk.Label(
+            hero,
+            text="点下面的大按钮开始收档；队友上传完，再点同一个按钮启动服务器。",
+            foreground="#4b5563",
+            wraplength=680,
+        )
+        self.lbl_hint.pack(anchor="w", pady=(0, 10))
+
+        status_row = ttk.Frame(hero)
+        status_row.pack(fill="x")
+        self.lamp = Lamp(status_row)
+        self.lamp.pack(side="left", padx=(2, 6))
+        self.lbl_status = ttk.Label(status_row, text="还没有开始", foreground="#6b7280")
+        self.lbl_status.pack(side="left")
+
+        action_row = ttk.Frame(hero)
+        action_row.pack(fill="x", pady=(12, 0))
+        self.btn_primary = ttk.Button(
+            action_row, text="开始收档", width=26, command=self.primary_action
+        )
+        self.btn_primary.pack(side="left")
+
+        conn_box = ttk.LabelFrame(hero, text=" 把这段发给队友 ", padding=8)
+        conn_box.pack(fill="x", pady=(12, 0))
+        self.var_conn = tk.StringVar()
+        self.lbl_conn = ttk.Label(
+            conn_box, textvariable=self.var_conn, foreground="#111827",
+            justify="left", wraplength=640,
+        )
+        self.lbl_conn.pack(side="left", fill="x", expand=True)
+        ttk.Button(conn_box, text="复制给队友", width=12,
+                   command=self._copy_connection).pack(side="left", padx=(8, 0))
+
+        # 队伍
+        box3 = ttk.LabelFrame(outer, text=" 本次队伍 ", padding=8)
+        box3.pack(fill="x", pady=(10, 0))
+        self.lbl_team = ttk.Label(box3, text="已收 0 份", foreground="#374151")
+        self.lbl_team.pack(anchor="w")
+        self.tree = ttk.Treeview(box3, columns=("nick", "status", "time"), height=4)
+        self.tree.heading("#0", text="玩家 ID")
+        self.tree.heading("nick", text="昵称")
+        self.tree.heading("status", text="状态")
+        self.tree.heading("time", text="时间")
+        self.tree.column("#0", width=260)
+        self.tree.column("nick", width=120)
+        self.tree.column("status", width=90)
+        self.tree.column("time", width=150)
+        self.tree.pack(fill="x", pady=(4, 0))
+
+        self.btn_advanced = ttk.Button(
+            outer, text="显示高级设置 ▸", command=self._toggle_advanced
+        )
+        self.btn_advanced.pack(anchor="w", pady=(10, 0))
+
+        self.advanced = ttk.Frame(outer)
+        box = ttk.LabelFrame(self.advanced, text=" 监听与存档（高级） ", padding=10)
         box.pack(fill="x")
 
         row = ttk.Frame(box)
@@ -98,68 +156,88 @@ class HostPanel(ttk.Frame):
         self.ent_code.pack(side="left", padx=(8, 6))
         ttk.Button(self.code_inner, text="换一个", width=8, command=self._regen_code).pack(
             side="left", padx=(6, 0))
-        ttk.Button(self.code_row, text="复制连接", width=9, command=self._copy_connection).pack(
-            side="left", padx=(8, 0))
         for var in (self.var_dir, self.var_code, self.var_auth):
             var.trace_add("write", lambda *_: self._snapshot_server_state())
+        for var in (self.var_ip, self.var_port, self.var_code, self.var_auth):
+            var.trace_add("write", lambda *_: self._refresh_connection_info())
 
-        # 控制
-        box2 = ttk.LabelFrame(outer, text=" 运行状态 ", padding=10)
-        box2.pack(fill="x", pady=(10, 0))
-        row5 = ttk.Frame(box2)
-        row5.pack(fill="x")
-        self.lamp = Lamp(row5)
-        self.lamp.pack(side="left", padx=(2, 6))
-        self.lbl_status = ttk.Label(row5, text="未开始接收", foreground="#6b7280")
-        self.lbl_status.pack(side="left")
-
-        row7 = ttk.Frame(box2)
-        row7.pack(fill="x", pady=(8, 0))
-        actions = ttk.Frame(row7)
-        actions.pack(side="right")
-        self.btn_receive = ttk.Button(actions, text="开始接收", width=10, command=self.toggle_receive)
-        self.btn_receive.pack(side="left")
-        self.btn_start_server = ttk.Button(actions, text="启动服务器", width=13, command=self.start_server,
-                                           state="disabled")
-        self.btn_start_server.pack(side="left", padx=(8, 0))
-        self.btn_serve = ttk.Button(actions, text="散场", width=8, command=self.serve, state="disabled")
-        self.btn_serve.pack(side="left", padx=(8, 0))
-
-        # 队伍
-        box3 = ttk.LabelFrame(outer, text=" 本次队伍 ", padding=8)
-        box3.pack(fill="x", pady=(10, 0))
-        self.lbl_team = ttk.Label(box3, text="已收 0 份", foreground="#374151")
-        self.lbl_team.pack(anchor="w")
-        self.tree = ttk.Treeview(box3, columns=("nick", "status", "time"), height=4)
-        self.tree.heading("#0", text="玩家 ID")
-        self.tree.heading("nick", text="昵称")
-        self.tree.heading("status", text="状态")
-        self.tree.heading("time", text="时间")
-        self.tree.column("#0", width=260)
-        self.tree.column("nick", width=120)
-        self.tree.column("status", width=90)
-        self.tree.column("time", width=150)
-        self.tree.pack(fill="x", pady=(4, 0))
-
-        # 服务器
-        box4 = ttk.Frame(outer, padding=10)
-        box4.pack(fill="x", pady=(10, 0))
-        row6 = ttk.Frame(box4)
-        row6.pack(fill="x")
+        row6 = ttk.Frame(box)
+        row6.pack(fill="x", pady=(8, 0))
         ttk.Label(row6, text="服务器路径").pack(side="left")
         self.var_server = tk.StringVar()
         self.ent_server = ttk.Entry(row6, textvariable=self.var_server)
         self.ent_server.pack(side="left", fill="x", expand=True, padx=(8, 6))
         ttk.Button(row6, text="浏览…", width=8, command=self._browse_server).pack(side="left")
 
-        # 日志
-        ttk.Label(outer, text="日志").pack(anchor="w", pady=(10, 4))
-        self.txt = tk.Text(outer, height=4, state="disabled", font=("Consolas", 9),
+        manual = ttk.Frame(self.advanced)
+        manual.pack(fill="x", pady=(8, 0))
+        self.btn_receive = ttk.Button(manual, text="开始接收", width=10, command=self.toggle_receive)
+        self.btn_receive.pack(side="left")
+        self.btn_start_server = ttk.Button(manual, text="启动服务器", width=13,
+                                           command=self.start_server, state="disabled")
+        self.btn_start_server.pack(side="left", padx=(8, 0))
+        self.btn_serve = ttk.Button(manual, text="散场", width=8, command=self.serve, state="disabled")
+        self.btn_serve.pack(side="left", padx=(8, 0))
+        ttk.Button(manual, text="打开备份", width=10, command=self._open_backups).pack(
+            side="left", padx=(8, 0))
+
+        self.btn_logs = ttk.Button(outer, text="显示日志 ▸", command=self._toggle_logs)
+        self.btn_logs.pack(anchor="w", pady=(8, 0))
+        self.txt = tk.Text(outer, height=6, state="disabled", font=("Consolas", 9),
                            background="#111827", foreground="#d1d5db", relief="flat")
-        self.txt.pack(fill="both", expand=True)
         for tag, color in (("info", "#d1d5db"), ("ok", "#86efac"), ("warn", "#fbbf24"), ("err", "#fca5a5")):
             self.txt.tag_configure(tag, foreground=color)
-        localize_tree(self)
+
+    def _toggle_advanced(self) -> None:
+        if self.advanced.winfo_manager():
+            self.advanced.pack_forget()
+            self.btn_advanced.configure(text="显示高级设置 ▸")
+        else:
+            self.advanced.pack(fill="x", pady=(8, 0))
+            self.btn_advanced.configure(text="收起高级设置 ▴")
+
+    def _toggle_logs(self) -> None:
+        if self.txt.winfo_manager():
+            self.txt.pack_forget()
+            self.btn_logs.configure(text="显示日志 ▸")
+        else:
+            self.txt.pack(fill="both", expand=True, pady=(6, 0))
+            self.btn_logs.configure(text="收起日志 ▾")
+
+    def _set_hint(self, text: str, color: str = "#4b5563") -> None:
+        self.lbl_hint.configure(text=text, foreground=color)
+
+    def _set_status(self, text: str, color: str = "#6b7280", lamp: str = "off") -> None:
+        self.lbl_status.configure(text=text, foreground=color)
+        self.lamp.set(lamp)
+
+    def _refresh_primary(self) -> None:
+        button = getattr(self, "btn_primary", None)
+        if button is None:
+            return
+        if self._server_running_by_us():
+            button.configure(text=tr("散场并回传"), state="normal")
+        elif self._server_finished:
+            button.configure(text=tr("散场并回传"), state="normal")
+        elif self.server.running:
+            if self._mode == MODE_RECEIVE:
+                button.configure(text=tr("启动服务器"), state="normal")
+            else:
+                button.configure(text=tr("等待队友拉取"), state="disabled")
+        else:
+            button.configure(text=tr("开始收档"), state="normal")
+
+    def primary_action(self) -> None:
+        if self._server_running_by_us() or self._server_finished:
+            self.serve()
+            return
+        if self.server.running:
+            if self._mode == MODE_RECEIVE:
+                self.start_server()
+            else:
+                self._set_hint(tr("已经散场，等队友点「拉取最新存档」。"), "#15803d")
+            return
+        self.start_listen()
 
     # ---------------- 配置
     def _snapshot_server_state(self) -> None:
@@ -181,9 +259,26 @@ class HostPanel(ttk.Frame):
                 pass
         self.var_code.set(cfg.connect_code)
         self.var_server.set(cfg.server_path)
+        if not self.var_dir.get().strip() and self.var_server.get().strip():
+            guessed = os.path.join(
+                os.path.dirname(os.path.normpath(self.var_server.get().strip())),
+                "user", "profiles",
+            )
+            if os.path.isdir(guessed):
+                self.var_dir.set(guessed)
+                cfg.host_profile_dir = guessed
+                self.log("info", f"自动找到存档目录：{guessed}")
+        if not self.var_server.get().strip():
+            guessed = self._guess_server_path(self.var_dir.get().strip())
+            if guessed:
+                self.var_server.set(guessed)
+                cfg.server_path = guessed
+                self.log("info", f"自动找到服务器：{guessed}")
         self._toggle_auth()
         self._mode = MODE_RECEIVE
         self._snapshot_server_state()
+        self._refresh_connection_info()
+        self._refresh_primary()
 
     def _sync(self) -> None:
         cfg = self.cfg
@@ -197,6 +292,15 @@ class HostPanel(ttk.Frame):
             ensure_host_code(cfg)
             self.var_code.set(cfg.connect_code)
         self._snapshot_server_state()
+
+    @staticmethod
+    def _guess_server_path(profile_dir: str) -> str:
+        """profiles -> user -> SPT_Runtime，再找同级的 SPT.Server.exe。"""
+        if not profile_dir:
+            return ""
+        runtime = os.path.dirname(os.path.dirname(os.path.normpath(profile_dir)))
+        candidate = os.path.join(runtime, "SPT.Server.exe")
+        return candidate if os.path.isfile(candidate) else ""
 
     # ---------------- 小动作
     def _toggle_auth(self) -> None:
@@ -220,31 +324,50 @@ class HostPanel(ttk.Frame):
         except Exception:
             pass
 
-    def _copy_connection(self) -> None:
+    def _connection_endpoints(self) -> list[str]:
         port_text = self.var_port.get().strip()
         try:
             port = int(port_text)
             if not 1 <= port <= 65535:
                 raise ValueError
         except ValueError:
-            messagebox.showwarning("端口有误", "监听端口必须是 1-65535 之间的数字。")
-            return
+            return []
         bind = self.var_ip.get().strip() or "127.0.0.1"
-        code = self.var_code.get().strip()
-        if self.var_auth.get() and not code:
-            messagebox.showwarning("连接码为空", "请先生成或填写连接码。")
-            return
         endpoints: list[str] = []
         if bind == "0.0.0.0":
             endpoints = [f"{ip}:{port}" for ip in self._local_ipv4_addresses()]
         if not endpoints:
             endpoints = [f"{bind}:{port}"]
+        return endpoints
+
+    def _connection_text(self) -> str:
+        endpoints = self._connection_endpoints()
+        if not endpoints:
+            return tr("先在高级设置里填好监听端口。")
+        code = self.var_code.get().strip()
+        if self.var_auth.get() and not code:
+            return tr("先在高级设置里生成连接码。")
         lines = [tr("连接地址：")] + [f"  {item}" for item in endpoints]
         if self.var_auth.get() and code:
             lines.append(f"{tr('连接码：')}{code}")
         else:
             lines.append(tr("连接码：未启用"))
-        text = "\n".join(lines)
+        return "\n".join(lines)
+
+    def _refresh_connection_info(self) -> None:
+        variable = getattr(self, "var_conn", None)
+        if variable is None:
+            return
+        variable.set(self._connection_text())
+
+    def _copy_connection(self) -> None:
+        text = self._connection_text()
+        if not self._connection_endpoints():
+            messagebox.showwarning("端口有误", "监听端口必须是 1-65535 之间的数字。")
+            return
+        if self.var_auth.get() and not self.var_code.get().strip():
+            messagebox.showwarning("连接码为空", "请先生成或填写连接码。")
+            return
         try:
             self.root.clipboard_clear()
             self.root.clipboard_append(text)
@@ -252,6 +375,7 @@ class HostPanel(ttk.Frame):
             messagebox.showwarning("复制失败", f"无法写入剪贴板：{exc}")
             return
         self.log("info", "连接信息已复制到剪贴板（地址 + 连接码）")
+        self._set_hint(tr("已复制。把这段原样发给队友，他们粘进客户端就行。"), "#15803d")
 
     @staticmethod
     def _local_ipv4_addresses() -> list[str]:
@@ -286,6 +410,19 @@ class HostPanel(ttk.Frame):
 
     def _open_dir(self) -> None:
         open_folder(self.var_dir.get().strip().strip('"'))
+
+    def _open_backups(self) -> None:
+        directory = self.var_dir.get().strip().strip('"')
+        if not directory:
+            messagebox.showwarning("没有存档目录", "先选择存档目录。")
+            return
+        backups = os.path.join(directory, "backups")
+        try:
+            os.makedirs(backups, exist_ok=True)
+        except OSError as exc:
+            messagebox.showwarning("打不开备份", f"无法创建备份目录：{exc}")
+            return
+        open_folder(backups)
 
     def _browse_server(self) -> None:
         path = filedialog.askopenfilename(title=tr("选择 SPT.Server.exe"),
@@ -329,9 +466,11 @@ class HostPanel(ttk.Frame):
         return True
 
     def _show_listen_error(self, port: int, exc: Exception) -> None:
-        self.lamp.set("bad")
-        self.lbl_status.configure(text=tr(f"监听失败：{exc}"), foreground="#b91c1c")
-        messagebox.showerror("监听失败", f"端口 {port} 无法监听：{exc}")
+        plain = friendly_error(exc)
+        self._set_status(plain, "#b91c1c", "bad")
+        self._set_hint(tr("端口没起来。先关掉游戏/服务器；还不行在高级设置换一个端口。"), "#b91c1c")
+        self.log("err", f"端口 {port} 无法监听：{exc}")
+        self._refresh_primary()
 
     # ---------------- 监听
     def toggle_receive(self) -> None:
@@ -344,6 +483,7 @@ class HostPanel(ttk.Frame):
         if self.server.running:
             return
         self._mode = MODE_SERVE if serve else MODE_RECEIVE
+        self._server_finished = False
         self._sync()
         try:
             port = int(self.var_port.get().strip())
@@ -358,8 +498,8 @@ class HostPanel(ttk.Frame):
             return
         hit = winproc.server_running()
         if hit:
-            messagebox.showwarning("请先关闭 SPT 服务器",
-                                   f"检测到 {hit} 正在运行。\n接收/回传与 FIKA 互斥，请先关闭服务器。")
+            self._set_status(tr(f"检测到 {hit} 还在运行"), "#b91c1c", "bad")
+            self._set_hint(tr("先把游戏和 SPT 服务器完全关掉，再点大按钮。"), "#b91c1c")
             return
         if not self._preflight_profile_dir(directory, require_write=not serve):
             return
@@ -373,6 +513,21 @@ class HostPanel(ttk.Frame):
         # IP 栏允许填隧道节点公网地址或蓝盾/Radmin 虚拟网卡地址：
         # 先按填写的地址 bind；只有 Windows 报 10049（地址不属于本机）时才回退到
         # 127.0.0.1。这样蓝盾虚拟网卡的地址能正常绑定，不会被误判成公网地址。
+        try:
+            fixed = sync_fika_backend(
+                self.var_server.get().strip(),
+                directory,
+                bind,
+                port,
+            )
+            if fixed.status == "fixed":
+                self.log("ok", f"FIKA 后端地址已同步为 {fixed.new_ip}:{port}（备份 {os.path.basename(fixed.backup)}）")
+                self._set_hint(tr("FIKA 网络配置已自动同步；队友进大厅后应该能正常进战局。"), "#15803d")
+            elif fixed.status in ("error", "no_fields"):
+                self.log("warn", f"FIKA 配置未能自动同步：{fixed.status}")
+        except Exception as exc:
+            # 修 FIKA 失败不能挡住存档摆渡本身。
+            self.log("warn", f"检查 FIKA 配置失败：{exc}")
         try:
             self.server.start(port, bind)
         except OSError as exc:
@@ -405,6 +560,8 @@ class HostPanel(ttk.Frame):
             self.btn_start_server.configure(state="normal")
             self.btn_serve.configure(state="disabled")
         self.log("ok", f"{'开始回传' if serve else '开始接收'} {bind}:{port}（{mode}模式）")
+        self._refresh_connection_info()
+        self._refresh_primary()
         try:
             save_config(self.cfg)
         except Exception:
@@ -426,6 +583,7 @@ class HostPanel(ttk.Frame):
         self.lamp.set("off")
         self.lbl_status.configure(text=tr("已停止回传") if was_serve else tr("已停止接收"), foreground="#6b7280")
         self.log("info", f"停止{'回传' if was_serve else '接收'} {port}")
+        self._refresh_primary()
 
     def start_server(self) -> None:
         path = self.var_server.get().strip()
@@ -443,6 +601,7 @@ class HostPanel(ttk.Frame):
             messagebox.showinfo("服务器已在运行", f"检测到 {hit}，不需要重复启动。")
             return
         self._mode = MODE_RECEIVE
+        self._server_finished = False
         if self.server.running:
             self.stop_listen()
         self._sync()
@@ -461,8 +620,10 @@ class HostPanel(ttk.Frame):
         self.btn_serve.configure(state="normal")
         self.log("ok", f"已启动服务器：{path}")
         self.lamp.set("ok")
-        self.lbl_status.configure(text=tr("服务器已启动 · 打完后点「散场」"), foreground="#15803d")
-        self.app.show_banner("服务器已启动；打完后点「散场」，队友即可拉取存档", "ok")
+        self.lbl_status.configure(text=tr("服务器运行中 · 打完后点「散场并回传」"), foreground="#15803d")
+        self._set_hint(tr("服务器已经开了。让队友进游戏；打完后你点上面的大按钮散场。"), "#15803d")
+        self._refresh_primary()
+        self.app.show_banner("服务器已启动；打完后点「散场并回传」，队友即可拉取存档", "ok")
 
     def serve(self) -> None:
         if self._server_running_by_us():
@@ -546,6 +707,7 @@ class HostPanel(ttk.Frame):
         """只提示，不自动重启；让用户自己决定重开还是散场。"""
         if not self._alive:
             return
+        self._server_finished = True
         self.lamp.set("bad")
         self.lbl_status.configure(
             text=tr(f"服务器已退出（代码 {code}）· 可重新启动或散场"), foreground="#b91c1c")
@@ -556,6 +718,7 @@ class HostPanel(ttk.Frame):
         self.btn_start_server.configure(state="normal")
         self.btn_serve.configure(state="normal")
         self.log("err", f"SPT 服务器已退出（退出码 {code}），未自动重启")
+        self._refresh_primary()
         self.app.show_banner("服务器已退出；可重新启动，或点「散场」让队友拉取", "warn")
 
     def _stop_server_process(self) -> None:
@@ -600,8 +763,6 @@ class HostPanel(ttk.Frame):
                     self.log(*payload)
                 elif kind == "event":
                     self._apply_event(payload)
-                elif kind == "ask_download":
-                    self._show_download_prompt(*payload)
             except Exception as exc:
                 # 单个界面事件失败不能终止轮询，否则忙碌状态/弹窗会永久卡住。
                 try:
@@ -655,28 +816,14 @@ class HostPanel(ttk.Frame):
         return "-"
 
     def _ask_download(self, info: dict) -> bool:
+        """零注意力模式：连接码已通过，回传不再弹窗拦截。"""
         if not self._alive:
             return False
-        result: dict[str, bool] = {}
-        done = threading.Event()
-        # 弹窗必须回到 UI 线程创建；网络线程只等待结果。
-        self._q.put(("ask_download", (info, done, result)))
-        if not done.wait(120):
-            return False
-        return bool(result.get("ok"))
-
-    def _show_download_prompt(self, info: dict, done: threading.Event,
-                              result: dict[str, bool]) -> None:
-        try:
-            result["ok"] = messagebox.askyesno(
-                tr("回传请求"),
-                tr(f"{info.get('ip')} 请求拉取玩家 {info.get('profile_id')} 的存档\n"
-                   f"大小：{fmt_size(int(info.get('size') or 0))}\n\n是否允许？"),
-            )
-        except Exception:
-            result["ok"] = False
-        finally:
-            done.set()
+        self._log_threadsafe(
+            "info",
+            f"自动允许回传：{info.get('ip')} 拉取玩家 {info.get('profile_id')} 的存档",
+        )
+        return True
 
     # ---------------- 生命周期
     def busy(self) -> bool:
