@@ -65,7 +65,7 @@ class ClientPanel(ttk.Frame):
 
         self.lbl_hint = ttk.Label(
             hero,
-            text="程序会自动判断该上传还是拉取；你只需要选存档，然后点下面的大按钮。",
+            text="请选择本机存档，然后点击下方主按钮。程序将根据主机状态自动执行上传或拉取。",
             foreground="#4b5563",
             wraplength=680,
         )
@@ -73,20 +73,20 @@ class ClientPanel(ttk.Frame):
 
         row2 = ttk.Frame(hero)
         row2.pack(fill="x")
-        ttk.Label(row2, text="我的存档").pack(side="left")
+        ttk.Label(row2, text="本机存档").pack(side="left")
         self.var_profile = tk.StringVar()
         self.cmb_profile = ttk.Combobox(row2, textvariable=self.var_profile, state="readonly")
         self.cmb_profile.pack(side="left", fill="x", expand=True, padx=(8, 6))
         self.cmb_profile.bind("<<ComboboxSelected>>", lambda _e: self._profile_changed())
         ttk.Button(row2, text="刷新", width=8, command=self.refresh_profiles).pack(side="left")
-        self.lbl_profile = ttk.Label(hero, text="未识别到存档文件", foreground="#6b7280")
+        self.lbl_profile = ttk.Label(hero, text="尚未识别到存档文件", foreground="#6b7280")
         self.lbl_profile.pack(anchor="w", pady=(6, 0))
 
         status_row = ttk.Frame(hero)
         status_row.pack(fill="x", pady=(12, 0))
         self.lamp = Lamp(status_row)
         self.lamp.pack(side="left", padx=(2, 6))
-        self.lbl_status = ttk.Label(status_row, text="还没有连接主机", foreground="#6b7280")
+        self.lbl_status = ttk.Label(status_row, text="尚未连接主机", foreground="#6b7280")
         self.lbl_status.pack(side="left")
         self.progress = ttk.Progressbar(status_row, mode="determinate", length=220)
 
@@ -101,14 +101,14 @@ class ClientPanel(ttk.Frame):
         )
         self.btn_cancel.pack(side="left", padx=(8, 0))
 
-        paste_box = ttk.LabelFrame(hero, text=" 主机发来的连接信息（可选） ", padding=8)
+        paste_box = ttk.LabelFrame(hero, text=" 主机连接信息（可选） ", padding=8)
         paste_box.pack(fill="x", pady=(12, 0))
         self.var_paste = tk.StringVar()
         self.ent_paste = ttk.Entry(paste_box, textvariable=self.var_paste)
         self.ent_paste.pack(side="left", fill="x", expand=True)
         self.ent_paste.bind("<Return>", lambda _e: self._apply_connection_text())
         ttk.Button(
-            paste_box, text="使用这段信息", width=13, command=self._apply_connection_text
+            paste_box, text="应用连接信息", width=13, command=self._apply_connection_text
         ).pack(side="left", padx=(8, 0))
 
         self.btn_advanced = ttk.Button(
@@ -221,7 +221,7 @@ class ClientPanel(ttk.Frame):
     def _apply_connection_text(self) -> None:
         info = parse_connection_text(self.var_paste.get(), self.var_port.get() or "64542")
         if info is None:
-            self._set_hint("没认出地址。把主机发来的整段文字原样粘进来，不要只粘一半。", "#b45309")
+            self._set_hint("未能识别地址。请将主机发送的完整连接信息粘贴到此处。", "#b45309")
             return
         self.var_ip.set(info.host)
         self.var_port.set(info.port)
@@ -230,7 +230,7 @@ class ClientPanel(ttk.Frame):
             self.var_code.set(info.code)
             self._toggle_code()
         self.invalidate_ping()
-        self._set_hint(f"已识别主机 {info.host}:{info.port}。点下面的大按钮即可。", "#15803d")
+        self._set_hint(f"已识别主机 {info.host}:{info.port}。请点击下方主按钮继续。", "#15803d")
         self.log("info", f"从粘贴内容识别连接：{info.host}:{info.port}")
         self.test_conn(silent=True)
 
@@ -353,7 +353,7 @@ class ClientPanel(ttk.Frame):
             self._profile_changed()
         else:
             self.var_profile.set("")
-            self.lbl_profile.configure(text=tr("未识别到存档文件" + (f"（跳过 {skipped} 个）" if skipped else "")))
+            self.lbl_profile.configure(text=tr("尚未识别到存档文件" + (f"（跳过 {skipped} 个）" if skipped else "")))
         if skipped and labels:
             self.log("warn", f"有 {skipped} 个文件不是合法存档，已跳过")
 
@@ -376,34 +376,34 @@ class ClientPanel(ttk.Frame):
             button.configure(text=tr("正在传输…"), state="disabled")
             return
         if self._waiting_for_host and not self._ping_ok:
-            button.configure(text=tr("等主机回来…"), state="disabled")
+            button.configure(text=tr("等待主机恢复…"), state="disabled")
             return
         if not self._ping_ok:
             button.configure(text=tr("连接主机"), state="normal")
             return
         item = self._selected()
         if item is None:
-            button.configure(text=tr("先选择一个存档"), state="disabled")
+            button.configure(text=tr("请先选择存档"), state="disabled")
             return
         if self._host_mode == MODE_RECEIVE:
             if self._uploaded:
-                button.configure(text=tr("已上传，等主机开服"), state="disabled")
+                button.configure(text=tr("已上传 · 等待主机开服"), state="disabled")
             else:
-                button.configure(text=tr("上传我的存档"), state="normal")
+                button.configure(text=tr("上传本机存档"), state="normal")
         elif self._host_mode == MODE_SERVE:
             if self._downloaded:
-                button.configure(text=tr("已拉取，可以进游戏"), state="disabled")
+                button.configure(text=tr("已拉取 · 可以进入游戏"), state="disabled")
             else:
                 button.configure(text=tr("拉取最新存档"), state="normal")
         else:
-            button.configure(text=tr("等待主机准备好"), state="disabled")
+            button.configure(text=tr("等待主机就绪"), state="disabled")
 
     def primary_action(self) -> None:
         if self._busy:
             return
         if not self._selected():
-            self._set_status(tr("没找到存档，先点「刷新」"), "#b45309", "bad")
-            self._set_hint(tr("如果一直找不到，打开「高级设置」重新选 profiles 文件夹。"), "#b45309")
+            self._set_status(tr("未找到存档，请先点击“刷新”"), "#b45309", "bad")
+            self._set_hint(tr("若仍未找到，请打开“高级设置”重新选择 profiles 文件夹。"), "#b45309")
             return
         if not self._ping_ok:
             self._auto_action = True
@@ -419,7 +419,7 @@ class ClientPanel(ttk.Frame):
         elif self._host_mode == MODE_SERVE:
             self.download()
         else:
-            self._set_status(tr("主机还没准备好，等它点「开始收档」"), "#b45309", "wait")
+            self._set_status(tr("主机尚未就绪，请等待主机点击“开始收档”"), "#b45309", "wait")
 
     def _auto_connect(self) -> None:
         if not self._alive or self._busy:
@@ -467,7 +467,7 @@ class ClientPanel(ttk.Frame):
         self.btn_download.configure(state="disabled")
         if not self._busy:
             self.btn_test.configure(state="normal")
-        self._set_status(tr("连接信息变了，点大按钮重新连接"), "#6b7280", "off")
+        self._set_status(tr("连接信息已变更，请点击主按钮重新连接"), "#6b7280", "off")
         self._refresh_primary()
 
     def test_conn(self, silent: bool = False, quiet: bool = False) -> None:
@@ -478,7 +478,7 @@ class ClientPanel(ttk.Frame):
                 raise ValueError
         except ValueError:
             if silent:
-                self._set_status(tr("端口不对。点「使用这段信息」重新粘一次主机发的内容。"), "#b91c1c", "bad")
+                self._set_status(tr("端口无效。请点击“应用连接信息”，重新粘贴主机发送的内容。"), "#b91c1c", "bad")
             else:
                 messagebox.showwarning("端口有误", "端口必须是 1-65535 之间的数字。")
             self._refresh_primary()
@@ -486,7 +486,7 @@ class ClientPanel(ttk.Frame):
         ip = self.var_ip.get().strip()
         if not ip:
             if silent:
-                self._set_status(tr("还没有主机地址。把主机发来的连接信息粘到下面。"), "#b45309", "bad")
+                self._set_status(tr("尚未填写主机地址。请将主机发送的连接信息粘贴到下方。"), "#b45309", "bad")
             else:
                 messagebox.showwarning("地址为空", "请填写服务器 IP 或域名。")
             self._refresh_primary()
@@ -542,20 +542,20 @@ class ClientPanel(ttk.Frame):
                     self._downloaded = False
             if mode == MODE_RECEIVE:
                 if not self._quiet_ping or changed:
-                    self._set_status(tr("连上了 · 主机正在收档，可以上传") + suffix, "#15803d", "ok")
-                    self.log("ok", "连上了；主机正在收档，可以上传" + (f"；{note}" if note else ""))
+                    self._set_status(tr("已连接 · 主机正在收档，可以上传") + suffix, "#15803d", "ok")
+                    self.log("ok", "已连接；主机正在收档，可以上传" + (f"；{note}" if note else ""))
             elif mode == MODE_SERVE:
                 if not self._quiet_ping or changed:
-                    self._set_status(tr("连上了 · 主机已散场，可以拉取") + suffix, "#15803d", "ok")
-                    self.log("ok", "连上了；主机已散场，可以拉取" + (f"；{note}" if note else ""))
+                    self._set_status(tr("已连接 · 主机已散场，可以拉取") + suffix, "#15803d", "ok")
+                    self.log("ok", "已连接；主机已散场，可以拉取" + (f"；{note}" if note else ""))
             else:
                 if not self._quiet_ping or changed:
-                    self._set_status(tr("连上了 · 等主机选好模式") + suffix, "#15803d", "ok")
-                    self.log("ok", "连上了" + (f"；{note}" if note else ""))
+                    self._set_status(tr("已连接 · 等待主机就绪") + suffix, "#15803d", "ok")
+                    self.log("ok", "已连接" + (f"；{note}" if note else ""))
             self._last_mode = mode
             if changed and self._quiet_ping:
                 if mode == MODE_SERVE:
-                    self.app.show_banner("主机已散场，可以拉取", "ok")
+                    self.app.show_banner("主机已进入回传模式，可以拉取", "ok")
                 elif mode == MODE_RECEIVE:
                     self.app.show_banner("主机正在收档，可以上传", "ok")
             self._refresh_primary()
@@ -575,7 +575,7 @@ class ClientPanel(ttk.Frame):
                 if not was_waiting:
                     self.log("info", "主机暂时离线（可能正在开服）；程序会继续自动重试")
                 self._set_status(
-                    tr("主机开服中或暂时离线，散场后会自动恢复"), "#b45309", "wait")
+                    tr("主机正在启动服务器或暂时离线，散场后将自动恢复"), "#b45309", "wait")
                 self._refresh_primary()
                 return
             self._set_status(friendly_error(result.message), "#b91c1c", "bad")
@@ -591,9 +591,9 @@ class ClientPanel(ttk.Frame):
         self.btn_upload.configure(state="normal" if self._can_upload() else "disabled")
         self.btn_download.configure(state="normal" if self._can_download() else "disabled")
         if mode == MODE_SERVE:
-            text = tr("主机已切换到回传模式，现在可以拉取")
+            text = tr("主机已切换至回传模式，现在可以拉取")
         else:
-            text = tr("主机已切回收档模式，现在可以上传")
+            text = tr("主机已切换至收档模式，现在可以上传")
         self._set_status(text, "#b45309", "wait")
         self.log("warn", message or text)
         self.app.show_banner(text, "warn")
@@ -609,8 +609,8 @@ class ClientPanel(ttk.Frame):
             return
         hit = winproc.game_running()
         if hit:
-            self._set_status(tr(f"游戏还在运行：{hit}"), "#b91c1c", "bad")
-            self._set_hint(tr("先完全退出游戏，再点大按钮；不然存档可能写一半。"), "#b91c1c")
+            self._set_status(tr(f"游戏仍在运行：{hit}"), "#b91c1c", "bad")
+            self._set_hint(tr("请先完全退出游戏，再点击主按钮，以免存档写入不完整。"), "#b91c1c")
             return
         self._sync()
         ip = self.var_ip.get().strip()
@@ -648,9 +648,9 @@ class ClientPanel(ttk.Frame):
         if result.ok:
             self.progress.configure(value=100)
             self._uploaded = True
-            self._set_status(tr("上传成功 · 等主机开服"), "#15803d", "ok")
+            self._set_status(tr("上传成功 · 等待主机启动服务器"), "#15803d", "ok")
             self.log("ok", f"上传成功：{item.profile_id}（{result.data.get('action', '')}）")
-            self.app.show_banner("上传成功，等主机开服", "ok")
+            self.app.show_banner("上传成功，等待主机启动服务器", "ok")
             self._refresh_primary()
         elif result.code == "CANCELLED":
             self._set_status(tr("已取消上传"), "#6b7280", "off")
@@ -661,7 +661,7 @@ class ClientPanel(ttk.Frame):
         else:
             self._set_status(friendly_error(result.message), "#b91c1c", "bad")
             self.log("err", f"上传失败：{result.message}")
-            self._set_hint(tr("上传没成功。先点大按钮重试；还不行让主机看日志。"), "#b91c1c")
+            self._set_hint(tr("上传未成功。请点击主按钮重试；若仍失败，请联系主机查看日志。"), "#b91c1c")
             self._refresh_primary()
 
     # ---------------- 拉取
@@ -674,8 +674,8 @@ class ClientPanel(ttk.Frame):
             return
         hit = winproc.game_running()
         if hit:
-            self._set_status(tr(f"游戏还在运行：{hit}"), "#b91c1c", "bad")
-            self._set_hint(tr("先完全退出游戏，再拉取；不然会覆盖正在使用的存档。"), "#b91c1c")
+            self._set_status(tr(f"游戏仍在运行：{hit}"), "#b91c1c", "bad")
+            self._set_hint(tr("请先完全退出游戏，再执行拉取，以免覆盖正在使用的存档。"), "#b91c1c")
             return
         self._sync()
         ip = self.var_ip.get().strip()
@@ -721,15 +721,15 @@ class ClientPanel(ttk.Frame):
             conflict = bool(result.data.get("conflict"))
             if conflict:
                 path = result.data.get("path") or ""
-                self._set_status(tr("本机存档比主机新，已把主机档另存一份"), "#b45309", "warn")
+                self._set_status(tr("本机存档较新，主机存档已另存"), "#b45309", "warn")
                 self.log("warn", f"本机档较新，未覆盖；主机档另存为 {path}")
-                self._set_hint(tr("你的本机进度没有被动。主机档已另存，想用主机档再打开高级设置手动处理。"), "#b45309")
-                self.app.show_banner("本机存档较新，主机档已另存，没有覆盖你的进度", "warn")
+                self._set_hint(tr("本机进度未被覆盖。主机存档已另存；如需使用，请在高级设置中手动处理。"), "#b45309")
+                self.app.show_banner("本机存档较新，主机存档已另存，未覆盖本机进度", "warn")
             else:
-                self._set_status(tr("拉取成功 · 可以进游戏"), "#15803d", "ok")
+                self._set_status(tr("拉取成功 · 可以进入游戏"), "#15803d", "ok")
                 self.log("ok", f"拉取成功：{item.profile_id}" + (f"，旧档备份到 {os.path.basename(backup)}" if backup else ""))
-                self._set_hint(tr("存档已拉回并通过校验，可以离线单机游玩。"), "#15803d")
-                self.app.show_banner("拉取成功，可以进游戏", "ok")
+                self._set_hint(tr("存档已拉取并通过校验，可以进入游戏。"), "#15803d")
+                self.app.show_banner("拉取成功，可以进入游戏", "ok")
             self.refresh_profiles()
             self._refresh_primary()
         elif result.code == "CANCELLED":
@@ -741,7 +741,7 @@ class ClientPanel(ttk.Frame):
         else:
             self._set_status(friendly_error(result.message), "#b91c1c", "bad")
             self.log("err", f"拉取失败：{result.message}")
-            self._set_hint(tr("拉取没成功。本机旧档没动，点大按钮重试。"), "#b91c1c")
+            self._set_hint(tr("拉取未成功。本机原有存档未被修改，请点击主按钮重试。"), "#b91c1c")
             self._refresh_primary()
 
     # ---------------- 状态

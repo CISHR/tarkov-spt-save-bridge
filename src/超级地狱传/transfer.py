@@ -50,7 +50,7 @@ class TransferError(Exception):
 
 def _net_error(exc: Exception) -> TransferError:
     if isinstance(exc, (socket.timeout, TimeoutError)):
-        return TransferError("TIMEOUT", tr("连接超时：对面没开监听、隧道没通，或 IP/端口不对"))
+        return TransferError("TIMEOUT", tr("连接超时：主机未监听、端口转发或内网穿透未连通，或 IP/端口不正确"))
     if isinstance(exc, ConnectionRefusedError):
         return TransferError("REFUSED", tr("连接被拒绝：对面程序未启动，或端口不对"))
     if isinstance(exc, socket.gaierror):

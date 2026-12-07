@@ -87,7 +87,7 @@ class WelcomeDialog(_BaseDialog):
             side="right", padx=(0, 2), anchor="n")
 
         banner = tk.Label(self,
-                          text="选择这次的角色：开服端负责整场服务器，客户端加入朋友的服务器。",
+                          text="请选择本次使用的角色：开服端负责整场服务器，客户端用于加入他人服务器。",
                           height=2, bg="#f3f4f6", fg="#6b7280",
                           font=("Microsoft YaHei UI", 10, "bold"))
         banner.pack(fill="x", padx=16, pady=(10, 0))
@@ -96,13 +96,13 @@ class WelcomeDialog(_BaseDialog):
         body.pack(fill="both", expand=True)
         cards = ttk.Frame(body)
         cards.pack(fill="both", expand=True, pady=(10, 0))
-        self._make_card(cards, "host", "开服端", "在这台电脑开服",
-                        "收队友存档、启动服务器，散场后回传",
+        self._make_card(cards, "host", "开服端", "在本机开启服务器",
+                        "接收队友存档、启动服务器，并在散场后回传存档",
                         ("收齐队友存档", "启动 SPT 服务器", "散场后回传存档"),
                         "进入开服端").pack(
             side="left", fill="both", expand=True, padx=(0, 6))
-        self._make_card(cards, "client", "客户端", "加入朋友的服务器",
-                        "开局上传存档，散场后把新档拉回来",
+        self._make_card(cards, "client", "客户端", "加入他人的服务器",
+                        "开局前上传本机存档，散场后拉取最新存档",
                         ("开局前上传", "散场后拉取", "覆盖前自动备份"),
                         "进入客户端").pack(
             side="left", fill="both", expand=True, padx=(6, 0))

@@ -89,8 +89,8 @@ class App:
         self.panel.pack(fill="both", expand=True)
         self.scroll.bind_wheel(self.panel)
         self.show_banner(
-            "先收齐队友存档，再启动服务器" if self.cfg.role == ROLE_HOST
-            else "开局前上传，散场后拉回",
+            "请先收齐队友存档，再启动服务器" if self.cfg.role == ROLE_HOST
+            else "开局前上传存档，散场后拉取存档",
             "idle",
         )
 
@@ -121,8 +121,8 @@ class App:
             self._banner_after = None
         if level != "idle":
             self._banner_after = self.root.after(8000, lambda: self.show_banner(
-                "先收齐队友存档，再启动服务器" if self.cfg.role == ROLE_HOST
-                else "开局前上传，散场后拉回", "idle"))
+                "请先收齐队友存档，再启动服务器" if self.cfg.role == ROLE_HOST
+                else "开局前上传存档，散场后拉取存档", "idle"))
 
     def on_close(self) -> None:
         if self.panel is not None and self.panel.busy():
