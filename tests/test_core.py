@@ -92,6 +92,14 @@ class TransferTest(unittest.TestCase):
         self.assertTrue(server.running)
         self.assertTrue(ping("127.0.0.1", server.port, CODE).ok)
 
+    def test_repeated_restart_keeps_accepting(self) -> None:
+        server = self.start(MODE_RECEIVE)
+        for _ in range(5):
+            server.stop()
+            server.start(0, "127.0.0.1")
+            result = ping("127.0.0.1", server.port, CODE, timeout=2)
+            self.assertTrue(result.ok, result.message)
+
     def test_ping_and_wrong_code(self) -> None:
         server = self.start(MODE_RECEIVE)
         result = ping("127.0.0.1", server.port, CODE)
@@ -154,6 +162,23 @@ class TransferTest(unittest.TestCase):
         self.assertNotEqual(alt, self.client_file)
         self.assertTrue(os.path.isfile(alt))
         self.assertEqual(self.read_json(alt)["info"]["nickname"], "Host")
+
+    def test_download_same_content_does_not_conflict_when_local_newer(self) -> None:
+        """上次拉取成功但最终回执丢失时，重试不应误报本机较新。"""
+        server = self.start(MODE_SERVE)
+        same = profile_doc(nickname="Same", marker="same")
+        self.write_json(self.host_file, same)
+        self.write_json(self.client_file, same)
+        old = 1_700_000_000
+        os.utime(self.host_file, (old, old))
+        result = download(
+            "127.0.0.1", server.port, CODE, PID, self.client_dir,
+            confirm_meta=lambda meta: True, protect_newer_local=True,
+        )
+        self.assertTrue(result.ok, result.message)
+        self.assertFalse(result.data.get("conflict"))
+        self.assertEqual(result.data.get("path"), self.client_file)
+        self.assertEqual(self.read_json(self.client_file)["info"]["nickname"], "Same")
 
     def test_upload_keeps_rolling_snapshots(self) -> None:
         server = self.start(MODE_RECEIVE)

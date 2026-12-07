@@ -227,6 +227,13 @@ class HostPanel(ttk.Frame):
         else:
             button.configure(text=tr("开始收档"), state="normal")
 
+    def _reset_team(self) -> None:
+        """开始新一轮收档时清空上一局的队伍列表。"""
+        self._team.clear()
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        self.lbl_team.configure(text=tr("已接收 0 份"))
+
     def primary_action(self) -> None:
         if self._server_running_by_us() or self._server_finished:
             self.serve()
@@ -560,6 +567,8 @@ class HostPanel(ttk.Frame):
             self.btn_start_server.configure(state="normal")
             self.btn_serve.configure(state="disabled")
         self.log("ok", f"{'开始回传' if serve else '开始接收'} {bind}:{port}（{mode}模式）")
+        if not serve:
+            self._reset_team()
         self._refresh_connection_info()
         self._refresh_primary()
         try:
@@ -586,6 +595,9 @@ class HostPanel(ttk.Frame):
         self._refresh_primary()
 
     def start_server(self) -> None:
+        if self.server.running and self.server.uploading:
+            self._set_hint(tr("仍有队友存档正在接收，请等待接收完成后再启动服务器。"), "#b45309")
+            return
         path = self.var_server.get().strip()
         if not path or not os.path.isfile(path):
             messagebox.showwarning("服务器路径无效", "请先选择 SPT.Server.exe。")
@@ -827,7 +839,7 @@ class HostPanel(ttk.Frame):
 
     # ---------------- 生命周期
     def busy(self) -> bool:
-        return self.server.running
+        return self.server.running or self._server_running_by_us()
 
     def shutdown(self) -> None:
         self._alive = False
@@ -837,4 +849,7 @@ class HostPanel(ttk.Frame):
             save_config(self.cfg)
         except Exception:
             pass
+        # 本程序启动的服务器不能因为关闭界面而变成孤儿进程。
+        if self._server_proc is not None:
+            self._stop_server_process()
         self.server.stop()

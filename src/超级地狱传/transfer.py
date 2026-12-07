@@ -242,10 +242,18 @@ def download(
             except OSError:
                 local_mtime = 0.0
             # 主机档明显更旧时，不覆盖本机进度，另存一份让玩家自己决定。
+            # 但若本机文件与主机档内容完全相同，说明上次可能只是丢了最终回执，
+            # 此时不应误报“本机较新”并把同一份存档再另存一次。
             if local_mtime > float(remote_mtime) + 60:
-                stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-                target = os.path.join(dest_dir, f"{profile_id}.remote-{stamp}.json")
-                conflict = True
+                same_content = False
+                try:
+                    same_content = sha256_file(target).lower() == remote_hash.lower()
+                except OSError:
+                    same_content = False
+                if not same_content:
+                    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+                    target = os.path.join(dest_dir, f"{profile_id}.remote-{stamp}.json")
+                    conflict = True
 
         if confirm_meta and not confirm_meta(meta):
             send_frame(sock, {"type": "cancel"})
@@ -354,6 +362,11 @@ class TransferServer:
     def running(self) -> bool:
         return self._running
 
+    @property
+    def uploading(self) -> bool:
+        """是否有客户端正在上传存档；用于避免开服时截断传输。"""
+        return self._transfer_lock.locked()
+
     def _cleanup_leftovers(self) -> None:
         directory = str(self.get_profile_dir() or "").strip()
         if not directory or not os.path.isdir(directory):
@@ -421,6 +434,9 @@ class TransferServer:
             except OSError:
                 pass
         self.port = None
+        # 停止监听后清掉上次中断留下的临时文件；活动连接已全部关闭，
+        # 不会误删正在写入的新传输。
+        self._cleanup_leftovers()
 
     def _accept_loop(self, listener: socket.socket) -> None:
         # 只 accept 启动时传进来的这个 socket。停止后立刻重启时，旧线程

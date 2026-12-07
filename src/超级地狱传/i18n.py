@@ -513,6 +513,7 @@ EN.update({
     "上传本机存档": "Upload local save",
     "已拉取 · 可以进入游戏": "Downloaded · ready to play",
     "等待主机恢复…": "Waiting for host…",
+    "重新连接主机": "Reconnect to host",
     "未找到存档，请先点击“刷新”": "No save found. Click Refresh first.",
     "若仍未找到，请打开“高级设置”重新选择 profiles 文件夹。":
         "If it still cannot find one, open Advanced and choose the profiles folder again.",
@@ -576,6 +577,10 @@ EN.update({
     "已接收 0 份": "0 saves received",
     "请先手动完全关闭服务器，再点击“散场”。":
         "Close the server manually before clicking Wrap up.",
+    "仍有队友存档正在接收，请等待接收完成后再启动服务器。":
+        "A teammate's save is still being received; wait for it to finish before starting the server.",
+    "当前任务尚未结束，确定退出？":
+        "The current task is not finished. Exit anyway?",
     "请先收齐队友存档，再启动服务器":
         "Collect all teammates' saves before starting the server.",
     "开局前上传存档，散场后拉取存档":

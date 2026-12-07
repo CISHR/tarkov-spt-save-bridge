@@ -376,7 +376,9 @@ class ClientPanel(ttk.Frame):
             button.configure(text=tr("正在传输…"), state="disabled")
             return
         if self._waiting_for_host and not self._ping_ok:
-            button.configure(text=tr("等待主机恢复…"), state="disabled")
+            # 自动轮询会继续；同时保留手动重连入口，避免主机长期离线时
+            # 主按钮永久禁用、只能重启程序。
+            button.configure(text=tr("重新连接主机"), state="normal")
             return
         if not self._ping_ok:
             button.configure(text=tr("连接主机"), state="normal")

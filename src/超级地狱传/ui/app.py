@@ -126,7 +126,7 @@ class App:
 
     def on_close(self) -> None:
         if self.panel is not None and self.panel.busy():
-            if not messagebox.askyesno("正在传输", "当前传输还没结束，确定退出？"):
+            if not messagebox.askyesno("正在传输", "当前任务尚未结束，确定退出？"):
                 return
         if self.panel is not None:
             self.panel.shutdown()
