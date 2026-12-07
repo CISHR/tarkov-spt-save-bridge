@@ -752,6 +752,7 @@ EN.update({
         "Host is temporarily offline (probably starting the server); retrying automatically.",
     "从 FIKA 读取": "Read from FIKA",
     "IP/端口默认值来自 FIKA（只读）：": "IP/port defaults from FIKA (read-only): ",
+    "FIKA 只读读取：": "FIKA (read-only): ",
     "未找到 FIKA 配置": "FIKA config not found",
     "没有找到 fika.jsonc。请先在高级设置中选择 SPT.Server.exe，或确认 FIKA 服务端已安装。":
         "fika.jsonc was not found. Select SPT.Server.exe in Advanced, or confirm the FIKA server is installed.",
@@ -764,6 +765,9 @@ EN.update({
     "FIKA 配置没有可用的 IP 或端口字段。":
         "The FIKA config has no usable IP or port fields.",
     "FIKA 值与当前配置一致。": "FIKA values already match the current config.",
+    "（FIKA 端口被占用，已改用默认端口）":
+        " (FIKA port was busy; using the default port)",
+    "FIKA 端口被占用，已改用默认端口 ": "FIKA port was busy; using the default port ",
 })
 
 _SHORT_PHRASES = {

@@ -403,16 +403,35 @@ class HostPanel(ttk.Frame):
             return text
         return ""
 
-    def _set_fika_label(self, network, port: int | None, advertise: str, bind: str) -> None:
+    @staticmethod
+    def _port_available(port: int, bind: str) -> bool:
+        """只做一次临时 bind 探测，不启动监听；用于选择 FIKA 建议端口。"""
+        family = socket.AF_INET6 if ":" in bind else socket.AF_INET
+        sock = socket.socket(family, socket.SOCK_STREAM)
+        try:
+            if family == socket.AF_INET6:
+                sock.bind((bind, port, 0, 0))
+            else:
+                sock.bind((bind, port))
+            return True
+        except OSError:
+            return False
+        finally:
+            sock.close()
+
+    def _set_fika_label(self, network, port: int | None, advertise: str, bind: str,
+                        *, fallback: bool = False) -> None:
         if not hasattr(self, "lbl_fika"):
             return
-        bits = [tr("IP/端口默认值来自 FIKA（只读）：") + os.path.basename(network.source)]
+        bits = [tr("FIKA 只读读取：") + os.path.basename(network.source)]
         if port:
             bits.append(f"{tr('端口')} {port}")
         if advertise:
             bits.append(f"{tr('对外地址')} {advertise}")
         if bind:
             bits.append(f"{tr('监听 IP')} {bind}")
+        if fallback:
+            bits.append(tr("（FIKA 端口被占用，已改用默认端口）"))
         self.lbl_fika.configure(text=" · ".join(bits))
 
     def _apply_fika_defaults(self, *, auto: bool) -> bool:
@@ -435,13 +454,29 @@ class HostPanel(ttk.Frame):
 
         if auto and self.cfg.fika_defaults_applied:
             # 已经预填过：只刷新来源提示，不覆盖用户后来的修改。
-            self._set_fika_label(network, port, advertise, bind)
+            try:
+                current_port = int(self.var_port.get().strip())
+            except ValueError:
+                current_port = None
+            self._set_fika_label(
+                network,
+                current_port,
+                self.var_advertise.get().strip().strip('"'),
+                self.var_ip.get().strip(),
+            )
             return True
-
         changes: list[tuple[str, str]] = []
         current_port = self.var_port.get().strip()
         current_advertise = self.var_advertise.get().strip().strip('"')
         current_bind = self.var_ip.get().strip()
+        fallback = False
+        if auto and port and current_port in ("", DEFAULT_PORT):
+            probe_bind = bind or current_bind or DEFAULT_BIND
+            if not winproc.server_running() and not self._port_available(port, probe_bind):
+                default_port = int(DEFAULT_PORT)
+                if port != default_port and self._port_available(default_port, probe_bind):
+                    port = default_port
+                    fallback = True
         if port and str(port) != current_port and (
             not auto or current_port in ("", DEFAULT_PORT)
         ):
@@ -488,9 +523,11 @@ class HostPanel(ttk.Frame):
             save_config(self.cfg)
         except Exception:
             pass
-        self._set_fika_label(network, port, advertise, bind)
+        self._set_fika_label(network, port, advertise, bind, fallback=fallback)
         if changes:
             self.log("info", "已从 FIKA 只读预填 IP/端口：" + ", ".join(v for _, v in changes))
+            if fallback:
+                self.log("warn", f"FIKA 端口被占用，已改用默认端口 {DEFAULT_PORT}")
             if not auto:
                 self.app.show_banner("已从 FIKA 配置预填 IP/端口，可手动修改", "ok")
             else:
