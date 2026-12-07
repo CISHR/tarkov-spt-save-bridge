@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""角色选择、上传核对、回传核对。"""
+"""角色选择。"""
 
 from __future__ import annotations
 
@@ -7,10 +7,9 @@ import os
 import tkinter as tk
 from tkinter import ttk
 
-from ..profiles import ProfileInfo
 from ..i18n import tr
 from ..protocol import APP_VERSION
-from .widgets import fmt_size, localize_tree, resource_path
+from .widgets import localize_tree, resource_path
 
 
 class _BaseDialog(tk.Toplevel):
@@ -154,105 +153,3 @@ class WelcomeDialog(_BaseDialog):
         self.result = role
         self.destroy()
 
-
-class UploadConfirmDialog(_BaseDialog):
-    def __init__(self, root: tk.Tk, info: ProfileInfo, target: str):
-        super().__init__(root, "确认上传存档", 500, 360)
-        outer = ttk.Frame(self, padding=22)
-        outer.pack(fill="both", expand=True)
-        ttk.Label(outer, text="请核对要上传的存档",
-                  font=("Microsoft YaHei UI", 15, "bold")).pack(anchor="w")
-        ttk.Label(outer,
-                  text="确认后覆盖主机同名存档，主机旧档会被替换；主机会保留一份 .bak。",
-                  foreground="#b45309", wraplength=460).pack(anchor="w", pady=(4, 14))
-
-        rows = [
-            ("玩家 ID", info.profile_id),
-            ("游戏昵称", info.nickname or "（未读取到）"),
-            ("存档文件", os.path.basename(info.path)),
-            ("文件大小", fmt_size(info.size)),
-            ("最后修改", info.mtime_text),
-            ("目标主机", target),
-        ]
-        # 先占住底部，窗口被系统缩放压矮时也不会把确认按钮裁掉。
-        btns = ttk.Frame(outer)
-        btns.pack(side="bottom", fill="x", pady=(20, 0))
-        ttk.Button(btns, text="取消", width=10, command=self._cancel).pack(side="right")
-        ttk.Button(btns, text="确认上传", width=12, command=self._ok).pack(side="right", padx=(0, 8))
-
-        body = ttk.Frame(outer)
-        body.pack(fill="x")
-        for index, (key, value) in enumerate(rows):
-            ttk.Label(body, text=key, foreground="#6b7280", width=10, anchor="w").grid(
-                row=index, column=0, sticky="w", pady=4)
-            ttk.Label(body, text=value, font=("Microsoft YaHei UI", 10, "bold")).grid(
-                row=index, column=1, sticky="w", pady=4)
-
-        self.bind("<Return>", lambda _e: self._ok())
-        self.bind("<Escape>", lambda _e: self._cancel())
-        localize_tree(self)
-
-    def _ok(self) -> None:
-        self.result = True
-        self.destroy()
-
-
-class DownloadConfirmDialog(_BaseDialog):
-    def __init__(self, root: tk.Tk, profile_id: str, local: ProfileInfo | None, meta: dict):
-        super().__init__(root, "确认拉取存档", 540, 330)
-        outer = ttk.Frame(self, padding=22)
-        outer.pack(fill="both", expand=True)
-        ttk.Label(outer, text="确认从主机拉取这份存档",
-                  font=("Microsoft YaHei UI", 15, "bold")).pack(anchor="w")
-
-        try:
-            remote_size = int(meta.get("size") or 0)
-        except (TypeError, ValueError):
-            remote_size = 0
-        try:
-            remote_mtime = float(meta.get("mtime") or 0)
-        except (TypeError, ValueError):
-            remote_mtime = 0.0
-        remote_time = "-"
-        if remote_mtime:
-            import datetime
-            try:
-                remote_time = datetime.datetime.fromtimestamp(remote_mtime).strftime("%Y-%m-%d %H:%M:%S")
-            except (OSError, ValueError):
-                pass
-
-        warning = ""
-        if local and local.mtime > remote_mtime + 60:
-            warning = "本机存档比主机新。继续拉取会用主机档覆盖本机档，先确认没有单机进度。"
-        ttk.Label(outer,
-                  text=warning or "拉取会覆盖本机同名存档；程序会先保留一份 .bak。",
-                  foreground="#b91c1c" if warning else "#b45309",
-                  wraplength=500).pack(anchor="w", pady=(4, 14))
-
-        rows = [
-            ("玩家 ID", profile_id),
-            ("本机存档", f"{fmt_size(local.size)} · {local.mtime_text}" if local else "（本机没有同名档）"),
-            ("主机存档", f"{fmt_size(remote_size)} · {remote_time}"),
-            ("SHA256", str(meta.get("sha256") or "")[:16] + "…"),
-        ]
-        # 先占住底部，窗口被系统缩放压矮时也不会把确认按钮裁掉。
-        btns = ttk.Frame(outer)
-        btns.pack(side="bottom", fill="x", pady=(22, 0))
-        ttk.Button(btns, text="取消", width=10, command=self._cancel).pack(side="right")
-        ttk.Button(btns, text="确认拉取", width=12, command=self._ok).pack(side="right", padx=(0, 8))
-
-        body = ttk.Frame(outer)
-        body.pack(fill="x")
-        for index, (key, value) in enumerate(rows):
-            ttk.Label(body, text=key, foreground="#6b7280", width=10, anchor="w").grid(
-                row=index, column=0, sticky="w", pady=6)
-            ttk.Label(body, text=value, font=("Microsoft YaHei UI", 10, "bold")).grid(
-                row=index, column=1, sticky="w", pady=6)
-
-        self.bind("<Return>", lambda _e: self._ok())
-        self.bind("<Escape>", lambda _e: self._cancel())
-        localize_tree(self)
-
-    def _ok(self) -> None:
-        self.result = True
-        self.destroy()

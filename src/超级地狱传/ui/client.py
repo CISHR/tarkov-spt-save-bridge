@@ -13,12 +13,11 @@ from tkinter import filedialog, messagebox, ttk
 from .. import winproc
 from ..config import Config, save_config
 from ..i18n import tr
-from ..profiles import ProfileInfo, read_profile, scan_profiles
+from ..profiles import ProfileInfo, scan_profiles
 from ..transfer import MODE_RECEIVE, MODE_SERVE, Result
 from ..transfer import download as transfer_download
 from ..transfer import ping as transfer_ping
 from ..transfer import upload as transfer_upload
-from .dialogs import DownloadConfirmDialog, UploadConfirmDialog
 from .widgets import Lamp, ToggleSwitch, fmt_size, localize_tree, open_folder
 
 
@@ -405,9 +404,6 @@ class ClientPanel(ttk.Frame):
         except ValueError:
             messagebox.showwarning("端口有误", "端口必须是 1-65535 之间的数字。")
             return
-        target = f"{ip}:{port_text}"
-        if not UploadConfirmDialog(self.root, item, target).show():
-            return
 
         self._set_busy(True)
         self.progress.configure(value=0, maximum=100)
@@ -474,21 +470,11 @@ class ClientPanel(ttk.Frame):
         except ValueError:
             messagebox.showwarning("端口有误", "端口必须是 1-65535 之间的数字。")
             return
-        local_path = os.path.join(directory, item.profile_id + ".json")
 
         self._set_busy(True)
         self.progress.configure(value=0, maximum=100)
         self.log("info", f"请求回传 {item.profile_id}，正在获取主机元信息…")
-
-        def confirm_meta(meta: dict) -> bool:
-            result: dict[str, bool] = {}
-            done = threading.Event()
-            # 读本地旧档和弹窗分开：读文件留在工作线程，Tk 对话框只回 UI 线程。
-            local = read_profile(local_path) if os.path.isfile(local_path) else None
-            self._q.put(("confirm_meta", local, item.profile_id, meta, done, result))
-            if not done.wait(180):
-                return False
-            return bool(result.get("ok"))
+        self.log("warn", "拉取会覆盖本机同名存档；程序会先保留一份 .bak。")
 
         def progress(done: int, total: int) -> None:
             self._q.put(("progress", done, total))
@@ -498,24 +484,13 @@ class ClientPanel(ttk.Frame):
                 result = transfer_download(
                     ip, port, code, item.profile_id, directory,
                     progress=progress,
-                    cancelled=self._cancel, confirm_meta=confirm_meta, make_backup=True,
+                    cancelled=self._cancel, make_backup=True,
                 )
             except Exception as exc:
                 result = Result(False, "INTERNAL", f"拉取失败：{exc}")
             self._q.put(("download_done", result, item))
 
         threading.Thread(target=work, daemon=True).start()
-
-    def _handle_confirm_meta(self, local: ProfileInfo | None, profile_id: str, meta: dict,
-                             done: threading.Event, result: dict[str, bool]) -> None:
-        try:
-            result["ok"] = DownloadConfirmDialog(
-                self.root, profile_id, local, meta
-            ).show() is True
-        except Exception:
-            result["ok"] = False
-        finally:
-            done.set()
 
     def _download_done(self, result, item: ProfileInfo) -> None:
         self._set_busy(False)
@@ -590,8 +565,6 @@ class ClientPanel(ttk.Frame):
                 elif kind == "progress":
                     done, total = payload
                     self.progress.configure(maximum=max(total, 1), value=done)
-                elif kind == "confirm_meta":
-                    self._handle_confirm_meta(*payload)
                 elif kind == "upload_done":
                     self._upload_done(*payload)
                 elif kind == "download_done":
