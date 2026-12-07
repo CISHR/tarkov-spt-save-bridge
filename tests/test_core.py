@@ -159,8 +159,16 @@ class TransferTest(unittest.TestCase):
         self.assertEqual(self.read_json(self.client_file)["info"]["nickname"], "Local")
         alt = result.data.get("path")
         self.assertNotEqual(alt, self.client_file)
+        self.assertEqual(
+            os.path.dirname(alt),
+            os.path.join(self.client_dir, "backups", "conflicts"),
+        )
         self.assertTrue(os.path.isfile(alt))
         self.assertEqual(self.read_json(alt)["info"]["nickname"], "Host")
+        self.assertEqual(
+            [name for name in os.listdir(self.client_dir) if ".remote-" in name],
+            [],
+        )
 
     def test_download_same_content_does_not_conflict_when_local_newer(self) -> None:
         """上次拉取成功但最终回执丢失时，重试不应误报本机较新。"""

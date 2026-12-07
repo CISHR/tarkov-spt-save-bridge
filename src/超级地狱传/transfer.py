@@ -251,13 +251,24 @@ def download(
                 except OSError:
                     same_content = False
                 if not same_content:
-                    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-                    target = os.path.join(dest_dir, f"{profile_id}.remote-{stamp}.json")
+                    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+                    # 不把冲突副本写进 profiles 根目录：SPT 会扫描根目录下的
+                    # *.json，额外的玩家档可能被当成新存档加载。
+                    target = os.path.join(
+                        dest_dir, "backups", "conflicts",
+                        f"{profile_id}.remote-{stamp}.json",
+                    )
                     conflict = True
 
         if confirm_meta and not confirm_meta(meta):
             send_frame(sock, {"type": "cancel"})
             return Result(False, "CANCELLED", tr("已取消拉取"))
+
+        if conflict:
+            try:
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+            except OSError as exc:
+                return Result(False, "NO_DIR", tr("无法创建备份目录：") + str(exc))
 
         send_frame(sock, {"type": "ready"})
         header, blen = recv_stream_header(sock)
