@@ -62,7 +62,7 @@ class HostPanel(ttk.Frame):
         hero.pack(fill="x")
         self.lbl_hint = ttk.Label(
             hero,
-            text="点下面的大按钮开始收档；队友上传完，再点同一个按钮启动服务器。",
+            text="请点击下方主按钮开始接收存档；待队友上传完成后，再次点击该按钮启动服务器。",
             foreground="#4b5563",
             wraplength=680,
         )
@@ -72,7 +72,7 @@ class HostPanel(ttk.Frame):
         status_row.pack(fill="x")
         self.lamp = Lamp(status_row)
         self.lamp.pack(side="left", padx=(2, 6))
-        self.lbl_status = ttk.Label(status_row, text="还没有开始", foreground="#6b7280")
+        self.lbl_status = ttk.Label(status_row, text="尚未开始", foreground="#6b7280")
         self.lbl_status.pack(side="left")
 
         action_row = ttk.Frame(hero)
@@ -82,7 +82,7 @@ class HostPanel(ttk.Frame):
         )
         self.btn_primary.pack(side="left")
 
-        conn_box = ttk.LabelFrame(hero, text=" 把这段发给队友 ", padding=8)
+        conn_box = ttk.LabelFrame(hero, text=" 连接信息（发给队友） ", padding=8)
         conn_box.pack(fill="x", pady=(12, 0))
         self.var_conn = tk.StringVar()
         self.lbl_conn = ttk.Label(
@@ -90,13 +90,13 @@ class HostPanel(ttk.Frame):
             justify="left", wraplength=640,
         )
         self.lbl_conn.pack(side="left", fill="x", expand=True)
-        ttk.Button(conn_box, text="复制给队友", width=12,
+        ttk.Button(conn_box, text="复制连接信息", width=13,
                    command=self._copy_connection).pack(side="left", padx=(8, 0))
 
         # 队伍
         box3 = ttk.LabelFrame(outer, text=" 本次队伍 ", padding=8)
         box3.pack(fill="x", pady=(10, 0))
-        self.lbl_team = ttk.Label(box3, text="已收 0 份", foreground="#374151")
+        self.lbl_team = ttk.Label(box3, text="已接收 0 份", foreground="#374151")
         self.lbl_team.pack(anchor="w")
         self.tree = ttk.Treeview(box3, columns=("nick", "status", "time"), height=4)
         self.tree.heading("#0", text="玩家 ID")
@@ -235,7 +235,7 @@ class HostPanel(ttk.Frame):
             if self._mode == MODE_RECEIVE:
                 self.start_server()
             else:
-                self._set_hint(tr("已经散场，等队友点「拉取最新存档」。"), "#15803d")
+                self._set_hint(tr("已进入回传模式，请等待队友点击“拉取最新存档”。"), "#15803d")
             return
         self.start_listen()
 
@@ -375,7 +375,7 @@ class HostPanel(ttk.Frame):
             messagebox.showwarning("复制失败", f"无法写入剪贴板：{exc}")
             return
         self.log("info", "连接信息已复制到剪贴板（地址 + 连接码）")
-        self._set_hint(tr("已复制。把这段原样发给队友，他们粘进客户端就行。"), "#15803d")
+        self._set_hint(tr("连接信息已复制。请将内容完整发送给队友，由队友粘贴到客户端。"), "#15803d")
 
     @staticmethod
     def _local_ipv4_addresses() -> list[str]:
@@ -468,7 +468,7 @@ class HostPanel(ttk.Frame):
     def _show_listen_error(self, port: int, exc: Exception) -> None:
         plain = friendly_error(exc)
         self._set_status(plain, "#b91c1c", "bad")
-        self._set_hint(tr("端口没起来。先关掉游戏/服务器；还不行在高级设置换一个端口。"), "#b91c1c")
+        self._set_hint(tr("监听端口未能启动。请先关闭游戏与 SPT 服务器；若仍失败，请在高级设置中更换端口。"), "#b91c1c")
         self.log("err", f"端口 {port} 无法监听：{exc}")
         self._refresh_primary()
 
@@ -498,8 +498,8 @@ class HostPanel(ttk.Frame):
             return
         hit = winproc.server_running()
         if hit:
-            self._set_status(tr(f"检测到 {hit} 还在运行"), "#b91c1c", "bad")
-            self._set_hint(tr("先把游戏和 SPT 服务器完全关掉，再点大按钮。"), "#b91c1c")
+            self._set_status(tr(f"检测到 {hit} 仍在运行"), "#b91c1c", "bad")
+            self._set_hint(tr("请先完全关闭游戏与 SPT 服务器，再点击主按钮。"), "#b91c1c")
             return
         if not self._preflight_profile_dir(directory, require_write=not serve):
             return
@@ -510,7 +510,7 @@ class HostPanel(ttk.Frame):
         except ValueError:
             messagebox.showwarning("IP 有误", "请输入有效的 IPv4 地址，例如 127.0.0.1 或 0.0.0.0。")
             return
-        # IP 栏允许填隧道节点公网地址或蓝盾/Radmin 虚拟网卡地址：
+        # IP 栏允许填写端口转发 / 内网穿透工具提供的地址，或虚拟网卡地址：
         # 先按填写的地址 bind；只有 Windows 报 10049（地址不属于本机）时才回退到
         # 127.0.0.1。这样蓝盾虚拟网卡的地址能正常绑定，不会被误判成公网地址。
         try:
@@ -522,7 +522,7 @@ class HostPanel(ttk.Frame):
             )
             if fixed.status == "fixed":
                 self.log("ok", f"FIKA 后端地址已同步为 {fixed.new_ip}:{port}（备份 {os.path.basename(fixed.backup)}）")
-                self._set_hint(tr("FIKA 网络配置已自动同步；队友进大厅后应该能正常进战局。"), "#15803d")
+                self._set_hint(tr("FIKA 网络配置已自动同步；队友进入大厅后应可正常进入战局。"), "#15803d")
             elif fixed.status in ("error", "no_fields"):
                 self.log("warn", f"FIKA 配置未能自动同步：{fixed.status}")
         except Exception as exc:
@@ -620,17 +620,17 @@ class HostPanel(ttk.Frame):
         self.btn_serve.configure(state="normal")
         self.log("ok", f"已启动服务器：{path}")
         self.lamp.set("ok")
-        self.lbl_status.configure(text=tr("服务器运行中 · 打完后点「散场并回传」"), foreground="#15803d")
-        self._set_hint(tr("服务器已经开了。让队友进游戏；打完后你点上面的大按钮散场。"), "#15803d")
+        self.lbl_status.configure(text=tr("服务器运行中 · 对局结束后点击“散场并回传”"), foreground="#15803d")
+        self._set_hint(tr("服务器已启动。请让队友进入游戏；对局结束后点击上方主按钮完成散场。"), "#15803d")
         self._refresh_primary()
-        self.app.show_banner("服务器已启动；打完后点「散场并回传」，队友即可拉取存档", "ok")
+        self.app.show_banner("服务器已启动；对局结束后点击“散场并回传”，队友即可拉取存档", "ok")
 
     def serve(self) -> None:
         if self._server_running_by_us():
             if not messagebox.askyesno(
                 "确认散场",
-                "将关闭本程序启动的 SPT 服务器，并切换到回传模式。\n"
-                "请确认队友已经退出游戏。\n\n确定散场？",
+                "将关闭由本程序启动的 SPT 服务器，并切换至回传模式。\n"
+                "请确认所有队友均已退出游戏。\n\n是否继续？",
             ):
                 return
             self._stop_server_process()
@@ -642,7 +642,7 @@ class HostPanel(ttk.Frame):
         if hit:
             messagebox.showwarning(
                 "服务器还在运行",
-                f"检测到 {hit} 仍在运行。\n请先手动完全关闭服务器，再点「散场」。",
+                f"检测到 {hit} 仍在运行。\n请先手动完全关闭服务器，再点击“散场”。",
             )
             return
         if self.server.running:
@@ -650,7 +650,7 @@ class HostPanel(ttk.Frame):
         self._mode = MODE_SERVE
         self.start_listen(serve=True)
         if self.server.running:
-            self.app.show_banner("已进入散场回传，队友可以拉取存档", "ok")
+            self.app.show_banner("已进入散场回传模式，队友可以拉取存档", "ok")
 
     def _server_running_by_us(self) -> bool:
         proc = self._server_proc
@@ -719,7 +719,7 @@ class HostPanel(ttk.Frame):
         self.btn_serve.configure(state="normal")
         self.log("err", f"SPT 服务器已退出（退出码 {code}），未自动重启")
         self._refresh_primary()
-        self.app.show_banner("服务器已退出；可重新启动，或点「散场」让队友拉取", "warn")
+        self.app.show_banner("服务器已退出；可重新启动，或点击“散场”让队友拉取存档", "warn")
 
     def _stop_server_process(self) -> None:
         self._cancel_server_poll()
@@ -799,7 +799,7 @@ class HostPanel(ttk.Frame):
         if event.get("kind") == "upload":
             count = sum(1 for iid in self._team.values()
                         if self.tree.item(iid, "values")[1] == tr("已上传"))
-            self.lbl_team.configure(text=tr(f"已收 {count} 份"))
+            self.lbl_team.configure(text=tr(f"已接收 {count} 份"))
             self.app.show_banner(f"已接收 {nick}，等待其他队友或启动服务器", "ok")
         else:
             self.app.show_banner(f"已回传 {nick}，可以关闭程序", "ok")
