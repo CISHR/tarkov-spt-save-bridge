@@ -19,7 +19,7 @@ from ..transfer import download as transfer_download
 from ..transfer import ping as transfer_ping
 from ..transfer import upload as transfer_upload
 from .friendly import friendly_error
-from .widgets import Lamp, ToggleSwitch, fmt_size, localize_tree, open_folder
+from .widgets import Lamp, fmt_size, localize_tree, open_folder
 
 
 class ClientPanel(ttk.Frame):
@@ -46,8 +46,6 @@ class ClientPanel(ttk.Frame):
         self._ping_inflight = False
         self._quiet_ping = False
         self._last_mode = ""
-        self._advanced_open = False
-        self._logs_open = False
         self._poll_job: str | None = None
 
         self._build()
@@ -116,12 +114,8 @@ class ClientPanel(ttk.Frame):
         )
         self.btn_cancel.pack(side="left", padx=(8, 0))
 
-        self.btn_advanced = ttk.Button(
-            outer, text="显示高级设置 ▸", width=16, command=self._toggle_advanced
-        )
-        self.btn_advanced.pack(anchor="w", pady=(10, 0))
-
         self.advanced = ttk.Frame(outer)
+        self.advanced.pack(fill="x", pady=(10, 0))
 
         box1 = ttk.LabelFrame(self.advanced, text=" 存档与连接（高级） ", padding=10)
         box1.pack(fill="x")
@@ -139,14 +133,9 @@ class ClientPanel(ttk.Frame):
 
         row4 = ttk.Frame(box1)
         row4.pack(fill="x", pady=(8, 0))
-        row4.columnconfigure(1, weight=1)
         row4.rowconfigure(0, minsize=32)
-        self.var_use_code = tk.BooleanVar(value=False)
-        self.sw_code = ToggleSwitch(row4, text="使用连接码", variable=self.var_use_code,
-                                    command=self._toggle_code)
-        self.sw_code.grid(row=0, column=0, sticky="w")
         self.code_row = ttk.Frame(row4)
-        self.code_row.grid(row=0, column=1, sticky="w", padx=(12, 0))
+        self.code_row.grid(row=0, column=0, sticky="w")
         self.code_inner = ttk.Frame(self.code_row)
         self.code_inner.pack(anchor="w")
         ttk.Label(self.code_inner, text="连接码").pack(side="left")
@@ -179,31 +168,11 @@ class ClientPanel(ttk.Frame):
         ttk.Button(manual, text="打开备份", width=14, command=self._open_backups).pack(
             side="left", padx=(8, 0))
 
-        self.btn_logs = ttk.Button(outer, text="显示日志 ▸", command=self._toggle_logs)
-        self.btn_logs.pack(anchor="w", pady=(8, 0))
-
         self.txt = tk.Text(outer, height=6, state="disabled", font=("Consolas", 9),
                            background="#111827", foreground="#d1d5db", relief="flat")
         for tag, color in (("info", "#d1d5db"), ("ok", "#86efac"), ("warn", "#fbbf24"), ("err", "#fca5a5")):
             self.txt.tag_configure(tag, foreground=color)
-
-    def _toggle_advanced(self) -> None:
-        self._advanced_open = not self._advanced_open
-        if self._advanced_open:
-            self.advanced.pack(fill="x", pady=(8, 0))
-            self.btn_advanced.configure(text=tr("收起高级设置 ▴"))
-        else:
-            self.advanced.pack_forget()
-            self.btn_advanced.configure(text=tr("显示高级设置 ▸"))
-
-    def _toggle_logs(self) -> None:
-        self._logs_open = not self._logs_open
-        if self._logs_open:
-            self.txt.pack(fill="both", expand=True, pady=(6, 0))
-            self.btn_logs.configure(text=tr("收起日志 ▾"))
-        else:
-            self.txt.pack_forget()
-            self.btn_logs.configure(text=tr("显示日志 ▸"))
+        self.txt.pack(fill="both", expand=True, pady=(8, 0))
 
     def _set_hint(self, text: str, color: str = "#4b5563") -> None:
         self.lbl_hint.configure(text=text, foreground=color)
@@ -219,7 +188,6 @@ class ClientPanel(ttk.Frame):
         self.var_ip.set(cfg.server_ip)
         self.var_port.set(cfg.server_port)
         self.var_code.set(cfg.connect_code)
-        self.var_use_code.set(cfg.client_auth_enabled)
         self.var_launcher.set(cfg.launcher_path)
         if not self.var_dir.get().strip():
             guessed = self._guess_profile_dir(self.var_launcher.get().strip())
@@ -234,7 +202,6 @@ class ClientPanel(ttk.Frame):
                     tr("检测到临时测试目录，已忽略；请选择实际的 SPT 存档目录。"),
                     "#b45309",
                 )
-        self._toggle_code()
         self.refresh_profiles()
         self._ready = True
         self._refresh_primary()
@@ -253,23 +220,11 @@ class ClientPanel(ttk.Frame):
         cfg.server_ip = self.var_ip.get().strip() or "127.0.0.1"
         cfg.server_port = self.var_port.get().strip() or "64542"
         cfg.connect_code = self.var_code.get().strip()
-        cfg.client_auth_enabled = bool(self.var_use_code.get())
+        cfg.client_auth_enabled = bool(self.var_code.get().strip())
         cfg.launcher_path = self.var_launcher.get().strip()
 
-    def _toggle_code(self) -> None:
-        enabled = bool(self.var_use_code.get())
-        if enabled:
-            self.code_inner.pack(anchor="w")
-            self.ent_code.configure(state="normal")
-        else:
-            self.code_inner.pack_forget()
-            self.ent_code.configure(state="disabled")
-        self._sync()
-        if self._ready:
-            self.invalidate_ping()
-
     def _current_code(self) -> str:
-        return self.var_code.get().strip() if self.var_use_code.get() else ""
+        return self.var_code.get().strip()
 
     def _browse_dir(self) -> None:
         path = filedialog.askdirectory(title=tr("选择 SPT 存档目录（...\\user\\profiles）"),

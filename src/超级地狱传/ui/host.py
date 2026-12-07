@@ -21,7 +21,7 @@ from ..i18n import tr
 from ..profiles import read_profile
 from ..transfer import MODE_RECEIVE, MODE_SERVE, TransferServer
 from .friendly import friendly_error
-from .widgets import Lamp, ToggleSwitch, fmt_size, localize_tree, open_folder
+from .widgets import Lamp, fmt_size, localize_tree, open_folder
 
 
 class HostPanel(ttk.Frame):
@@ -93,17 +93,12 @@ class HostPanel(ttk.Frame):
 
         conn_box = ttk.LabelFrame(hero, text=" 本机监听 ", padding=8)
         conn_box.pack(fill="x", pady=(12, 0))
-        self.var_auth = tk.BooleanVar(value=False)
         self.var_conn = tk.StringVar()
         self.lbl_conn = ttk.Label(
             conn_box, textvariable=self.var_conn, foreground="#111827",
             justify="left", wraplength=640,
         )
-        self.lbl_conn.pack(side="left", fill="x", expand=True)
-        self.sw_auth = ToggleSwitch(
-            conn_box, text="使用连接码", variable=self.var_auth, command=self._toggle_auth
-        )
-        self.sw_auth.pack(side="right", padx=(10, 0))
+        self.lbl_conn.pack(fill="x")
 
         # 队伍
         box3 = ttk.LabelFrame(outer, text=" 本次队伍 ", padding=8)
@@ -121,12 +116,8 @@ class HostPanel(ttk.Frame):
         self.tree.column("time", width=150)
         self.tree.pack(fill="x", pady=(4, 0))
 
-        self.btn_advanced = ttk.Button(
-            outer, text="显示高级设置 ▸", width=16, command=self._toggle_advanced
-        )
-        self.btn_advanced.pack(anchor="w", pady=(10, 0))
-
         self.advanced = ttk.Frame(outer)
+        self.advanced.pack(fill="x", pady=(10, 0))
         box = ttk.LabelFrame(self.advanced, text=" 监听与存档（高级） ", padding=10)
         box.pack(fill="x")
 
@@ -162,9 +153,9 @@ class HostPanel(ttk.Frame):
         self.ent_code.pack(side="left", padx=(8, 6))
         ttk.Button(self.code_inner, text="换一个", width=8, command=self._regen_code).pack(
             side="left", padx=(6, 0))
-        for var in (self.var_dir, self.var_code, self.var_auth):
+        for var in (self.var_dir, self.var_code):
             var.trace_add("write", lambda *_: self._snapshot_server_state())
-        for var in (self.var_ip, self.var_port, self.var_code, self.var_auth):
+        for var in (self.var_ip, self.var_port, self.var_code):
             var.trace_add("write", lambda *_: self._refresh_connection_info())
 
         row6 = ttk.Frame(box)
@@ -187,28 +178,11 @@ class HostPanel(ttk.Frame):
         ttk.Button(manual, text="打开备份", width=14, command=self._open_backups).pack(
             side="left", padx=(8, 0))
 
-        self.btn_logs = ttk.Button(outer, text="显示日志 ▸", command=self._toggle_logs)
-        self.btn_logs.pack(anchor="w", pady=(8, 0))
         self.txt = tk.Text(outer, height=6, state="disabled", font=("Consolas", 9),
                            background="#111827", foreground="#d1d5db", relief="flat")
         for tag, color in (("info", "#d1d5db"), ("ok", "#86efac"), ("warn", "#fbbf24"), ("err", "#fca5a5")):
             self.txt.tag_configure(tag, foreground=color)
-
-    def _toggle_advanced(self) -> None:
-        if self.advanced.winfo_manager():
-            self.advanced.pack_forget()
-            self.btn_advanced.configure(text=tr("显示高级设置 ▸"))
-        else:
-            self.advanced.pack(fill="x", pady=(8, 0))
-            self.btn_advanced.configure(text=tr("收起高级设置 ▴"))
-
-    def _toggle_logs(self) -> None:
-        if self.txt.winfo_manager():
-            self.txt.pack_forget()
-            self.btn_logs.configure(text=tr("显示日志 ▸"))
-        else:
-            self.txt.pack(fill="both", expand=True, pady=(6, 0))
-            self.btn_logs.configure(text=tr("收起日志 ▾"))
+        self.txt.pack(fill="both", expand=True, pady=(8, 0))
 
     def _set_hint(self, text: str, color: str = "#4b5563") -> None:
         self.lbl_hint.configure(text=text, foreground=color)
@@ -291,14 +265,13 @@ class HostPanel(ttk.Frame):
     def _snapshot_server_state(self) -> None:
         """只在 UI 线程调用；网络线程通过普通字段读取快照。"""
         self._profile_dir_snapshot = self.var_dir.get().strip().strip('"')
-        self._code_snapshot = self.var_code.get().strip() if self.var_auth.get() else ""
+        self._code_snapshot = self.var_code.get().strip()
 
     def _load(self) -> None:
         cfg = self.cfg
         self.var_dir.set(cfg.host_profile_dir)
         self.var_port.set(cfg.listen_port)
         self.var_ip.set(cfg.bind_host or "127.0.0.1")
-        self.var_auth.set(cfg.auth_enabled)
         if cfg.auth_enabled and not cfg.connect_code:
             ensure_host_code(cfg)
             try:
@@ -321,7 +294,6 @@ class HostPanel(ttk.Frame):
                 self.log("info", f"自动找到服务器：{guessed}")
         if not cfg.fika_defaults_applied:
             self._apply_fika_defaults(auto=True)
-        self._toggle_auth()
         self._mode = MODE_RECEIVE
         self._snapshot_server_state()
         self._refresh_connection_info()
@@ -334,7 +306,7 @@ class HostPanel(ttk.Frame):
         cfg.bind_host = self.var_ip.get().strip() or "127.0.0.1"
         cfg.advertise_host = ""
         cfg.advertise_port = ""
-        cfg.auth_enabled = bool(self.var_auth.get())
+        cfg.auth_enabled = bool(self.var_code.get().strip())
         cfg.connect_code = self.var_code.get().strip()
         cfg.server_path = self.var_server.get().strip()
         if cfg.auth_enabled and not cfg.connect_code:
@@ -417,18 +389,6 @@ class HostPanel(ttk.Frame):
         return True
 
     # ---------------- 小动作
-    def _toggle_auth(self) -> None:
-        enabled = bool(self.var_auth.get())
-        if enabled:
-            self.code_inner.pack(side="left", anchor="w")
-            self.ent_code.configure(state="normal")
-            if not self.var_code.get().strip():
-                self._regen_code()
-        else:
-            self.code_inner.pack_forget()
-            self.ent_code.configure(state="disabled")
-        self._sync()
-
     def _regen_code(self) -> None:
         from ..protocol import gen_connect_code
         self.var_code.set(gen_connect_code())
@@ -444,7 +404,7 @@ class HostPanel(ttk.Frame):
         port = self.var_port.get().strip()
         lines = [tr("本地端口：") + port]
         code = self.var_code.get().strip()
-        if self.var_auth.get() and code:
+        if code:
             lines.append(f"{tr('连接码：')}{code}")
         else:
             lines.append(tr("连接码：未启用"))
