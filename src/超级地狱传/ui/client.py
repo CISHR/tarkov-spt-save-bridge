@@ -131,19 +131,7 @@ class ClientPanel(ttk.Frame):
         ttk.Button(row, text="打开", width=6, command=lambda: open_folder(self.var_dir.get().strip())).pack(
             side="left", padx=(6, 0))
 
-        row4 = ttk.Frame(box1)
-        row4.pack(fill="x", pady=(8, 0))
-        row4.rowconfigure(0, minsize=32)
-        self.code_row = ttk.Frame(row4)
-        self.code_row.grid(row=0, column=0, sticky="w")
-        self.code_inner = ttk.Frame(self.code_row)
-        self.code_inner.pack(anchor="w")
-        ttk.Label(self.code_inner, text="连接码").pack(side="left")
-        self.var_code = tk.StringVar()
-        self.ent_code = ttk.Entry(self.code_inner, textvariable=self.var_code, width=12)
-        self.ent_code.pack(side="left", padx=(8, 0))
-
-        for var in (self.var_ip, self.var_port, self.var_code):
+        for var in (self.var_ip, self.var_port):
             var.trace_add("write", lambda *_: self.invalidate_ping())
 
         row5 = ttk.Frame(box1)
@@ -187,7 +175,6 @@ class ClientPanel(ttk.Frame):
         self.var_dir.set(cfg.client_profile_dir)
         self.var_ip.set(cfg.server_ip)
         self.var_port.set(cfg.server_port)
-        self.var_code.set(cfg.connect_code)
         self.var_launcher.set(cfg.launcher_path)
         if not self.var_dir.get().strip():
             guessed = self._guess_profile_dir(self.var_launcher.get().strip())
@@ -219,12 +206,12 @@ class ClientPanel(ttk.Frame):
         cfg.client_profile_dir = self.var_dir.get().strip()
         cfg.server_ip = self.var_ip.get().strip() or "127.0.0.1"
         cfg.server_port = self.var_port.get().strip() or "64542"
-        cfg.connect_code = self.var_code.get().strip()
-        cfg.client_auth_enabled = bool(self.var_code.get().strip())
+        cfg.connect_code = ""
+        cfg.client_auth_enabled = False
         cfg.launcher_path = self.var_launcher.get().strip()
 
     def _current_code(self) -> str:
-        return self.var_code.get().strip()
+        return ""
 
     def _browse_dir(self) -> None:
         path = filedialog.askdirectory(title=tr("选择 SPT 存档目录（...\\user\\profiles）"),

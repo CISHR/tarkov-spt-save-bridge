@@ -15,7 +15,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from .. import winproc
-from ..config import Config, DEFAULT_BIND, DEFAULT_PORT, ensure_host_code, save_config
+from ..config import Config, DEFAULT_BIND, DEFAULT_PORT, save_config
 from ..fika import read_fika_network
 from ..i18n import tr
 from ..profiles import read_profile
@@ -140,22 +140,9 @@ class HostPanel(ttk.Frame):
         # 仍保留 config 的 bind_host 字段，供旧配置或高级场景兼容。
         self.var_ip = tk.StringVar()
 
-        row3 = ttk.Frame(box)
-        row3.pack(fill="x", pady=(8, 0))
-        row3.columnconfigure(0, weight=1)
-        self.code_row = ttk.Frame(row3)
-        self.code_row.grid(row=0, column=0, sticky="w")
-        self.code_inner = ttk.Frame(self.code_row)
-        self.code_inner.pack(side="left", anchor="w")
-        ttk.Label(self.code_inner, text="连接码").pack(side="left")
-        self.var_code = tk.StringVar()
-        self.ent_code = ttk.Entry(self.code_inner, textvariable=self.var_code, width=10)
-        self.ent_code.pack(side="left", padx=(8, 6))
-        ttk.Button(self.code_inner, text="换一个", width=8, command=self._regen_code).pack(
-            side="left", padx=(6, 0))
-        for var in (self.var_dir, self.var_code):
+        for var in (self.var_dir,):
             var.trace_add("write", lambda *_: self._snapshot_server_state())
-        for var in (self.var_ip, self.var_port, self.var_code):
+        for var in (self.var_ip, self.var_port):
             var.trace_add("write", lambda *_: self._refresh_connection_info())
 
         row6 = ttk.Frame(box)
@@ -265,20 +252,16 @@ class HostPanel(ttk.Frame):
     def _snapshot_server_state(self) -> None:
         """只在 UI 线程调用；网络线程通过普通字段读取快照。"""
         self._profile_dir_snapshot = self.var_dir.get().strip().strip('"')
-        self._code_snapshot = self.var_code.get().strip()
+        self._code_snapshot = ""
 
     def _load(self) -> None:
         cfg = self.cfg
         self.var_dir.set(cfg.host_profile_dir)
         self.var_port.set(cfg.listen_port)
         self.var_ip.set(cfg.bind_host or "127.0.0.1")
-        if cfg.auth_enabled and not cfg.connect_code:
-            ensure_host_code(cfg)
-            try:
-                save_config(cfg)
-            except Exception:
-                pass
-        self.var_code.set(cfg.connect_code)
+        # 熟人圈子不使用连接码；旧配置里残留的码一并清掉。
+        cfg.auth_enabled = False
+        cfg.connect_code = ""
         self.var_server.set(cfg.server_path)
         if not self.var_dir.get().strip() and self.var_server.get().strip():
             guessed = self._guess_profile_dir(self.var_server.get().strip())
@@ -306,12 +289,9 @@ class HostPanel(ttk.Frame):
         cfg.bind_host = self.var_ip.get().strip() or "127.0.0.1"
         cfg.advertise_host = ""
         cfg.advertise_port = ""
-        cfg.auth_enabled = bool(self.var_code.get().strip())
-        cfg.connect_code = self.var_code.get().strip()
+        cfg.auth_enabled = False
+        cfg.connect_code = ""
         cfg.server_path = self.var_server.get().strip()
-        if cfg.auth_enabled and not cfg.connect_code:
-            ensure_host_code(cfg)
-            self.var_code.set(cfg.connect_code)
         self._snapshot_server_state()
 
     @staticmethod
@@ -389,25 +369,11 @@ class HostPanel(ttk.Frame):
         return True
 
     # ---------------- 小动作
-    def _regen_code(self) -> None:
-        from ..protocol import gen_connect_code
-        self.var_code.set(gen_connect_code())
-        self._sync()
-        try:
-            save_config(self.cfg)
-        except Exception:
-            pass
-
     def _connection_text(self) -> str:
         # 这里只显示本机监听端口。绑定地址（默认 127.0.0.1）不能当作队友
         # 可连接地址展示，否则小白会原样转发给自己，导致所有人连不上。
         port = self.var_port.get().strip()
         lines = [tr("本地端口：") + port]
-        code = self.var_code.get().strip()
-        if code:
-            lines.append(f"{tr('连接码：')}{code}")
-        else:
-            lines.append(tr("连接码：未启用"))
         lines.append(tr("队友要连你：先开隧道，把隧道地址告诉他"))
         return "\n".join(lines)
 
@@ -951,7 +917,7 @@ class HostPanel(ttk.Frame):
         return "-"
 
     def _ask_download(self, info: dict) -> bool:
-        """零注意力模式：连接码已通过，回传不再弹窗拦截。"""
+        """零注意力模式：熟人局不做额外确认，回传不再弹窗拦截。"""
         if not self._alive:
             return False
         self._log_threadsafe(
