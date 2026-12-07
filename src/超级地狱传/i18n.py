@@ -750,11 +750,25 @@ EN.update({
         "Host is starting the server or offline; it will recover automatically after the match.",
     "主机暂时离线（可能正在开服）；程序会继续自动重试":
         "Host is temporarily offline (probably starting the server); retrying automatically.",
+    "从 FIKA 读取": "Read from FIKA",
+    "IP/端口默认值来自 FIKA（只读）：": "IP/port defaults from FIKA (read-only): ",
+    "未找到 FIKA 配置": "FIKA config not found",
+    "没有找到 fika.jsonc。请先在高级设置中选择 SPT.Server.exe，或确认 FIKA 服务端已安装。":
+        "fika.jsonc was not found. Select SPT.Server.exe in Advanced, or confirm the FIKA server is installed.",
+    "将用 FIKA 配置预填以下字段：": "The following fields will be prefilled from FIKA:",
+    "当前手动填写的值会被覆盖，继续吗？":
+        "Your current manual values will be overwritten. Continue?",
+    "已从 FIKA 只读预填 IP/端口：": "Prefilled IP/port from FIKA (read-only): ",
+    "已从 FIKA 配置预填 IP/端口，可手动修改":
+        "Prefilled IP/port from FIKA; you can still edit them.",
+    "FIKA 配置没有可用的 IP 或端口字段。":
+        "The FIKA config has no usable IP or port fields.",
+    "FIKA 值与当前配置一致。": "FIKA values already match the current config.",
 })
 
 _SHORT_PHRASES = {
     "已收 ", " 份", "本机 ", "玩家：", "ID：", "停止", "覆盖", "新建",
-    "收档", "回传", "未知", "有 ", " 个）", "端口 ",
+    "收档", "回传", "未知", "有 ", " 个）", "端口 ", "端口",
 }
 
 _PHRASES: tuple[tuple[str, str], ...] = tuple(

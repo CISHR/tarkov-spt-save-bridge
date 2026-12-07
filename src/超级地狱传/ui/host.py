@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import ipaddress
 import queue
 import shutil
 import socket
@@ -14,7 +15,8 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from .. import winproc
-from ..config import Config, ensure_host_code, save_config
+from ..config import Config, DEFAULT_BIND, DEFAULT_PORT, ensure_host_code, save_config
+from ..fika import read_fika_network
 from ..i18n import tr
 from ..profiles import read_profile
 from ..transfer import MODE_RECEIVE, MODE_SERVE, TransferServer
@@ -184,6 +186,13 @@ class HostPanel(ttk.Frame):
         self.ent_server = ttk.Entry(row6, textvariable=self.var_server)
         self.ent_server.pack(side="left", fill="x", expand=True, padx=(8, 6))
         ttk.Button(row6, text="浏览…", width=8, command=self._browse_server).pack(side="left")
+        self.btn_fika = ttk.Button(
+            row6, text="从 FIKA 读取", width=16, command=self._read_fika_defaults
+        )
+        self.btn_fika.pack(side="left", padx=(6, 0))
+        self.lbl_fika = ttk.Label(box, text="", foreground="#6b7280", wraplength=900,
+                                 justify="left")
+        self.lbl_fika.pack(fill="x", pady=(4, 0))
 
         manual = ttk.Frame(self.advanced)
         manual.pack(fill="x", pady=(8, 0))
@@ -331,6 +340,8 @@ class HostPanel(ttk.Frame):
                 self.var_server.set(guessed)
                 cfg.server_path = guessed
                 self.log("info", f"自动找到服务器：{guessed}")
+        if not cfg.fika_defaults_applied:
+            self._apply_fika_defaults(auto=True)
         self._toggle_auth()
         self._mode = MODE_RECEIVE
         self._snapshot_server_state()
@@ -369,6 +380,131 @@ class HostPanel(ttk.Frame):
         runtime = os.path.dirname(os.path.dirname(os.path.normpath(profile_dir)))
         candidate = os.path.join(runtime, "SPT.Server.exe")
         return candidate if os.path.isfile(candidate) else ""
+
+    # ---------------- FIKA 只读默认值
+    @staticmethod
+    def _usable_advertise_ip(value: str) -> str:
+        text = (value or "").strip().strip('"').strip("[]")
+        if not text:
+            return ""
+        try:
+            address = ipaddress.ip_address(text)
+        except ValueError:
+            return ""
+        if address.is_unspecified or address.is_loopback or address.is_link_local:
+            return ""
+        return str(address)
+
+    @staticmethod
+    def _usable_bind_ip(value: str) -> str:
+        """只把 FIKA 的 0.0.0.0/:: 当作 bind 建议，公网地址不能直接 bind。"""
+        text = (value or "").strip().strip('"').strip("[]")
+        if text in ("0.0.0.0", "::"):
+            return text
+        return ""
+
+    def _set_fika_label(self, network, port: int | None, advertise: str, bind: str) -> None:
+        if not hasattr(self, "lbl_fika"):
+            return
+        bits = [tr("IP/端口默认值来自 FIKA（只读）：") + os.path.basename(network.source)]
+        if port:
+            bits.append(f"{tr('端口')} {port}")
+        if advertise:
+            bits.append(f"{tr('对外地址')} {advertise}")
+        if bind:
+            bits.append(f"{tr('监听 IP')} {bind}")
+        self.lbl_fika.configure(text=" · ".join(bits))
+
+    def _apply_fika_defaults(self, *, auto: bool) -> bool:
+        """只读预填；已有手动配置不静默覆盖。"""
+        server_path = self.var_server.get().strip() or self.cfg.server_path
+        profile_dir = self.var_dir.get().strip()
+        network = read_fika_network(server_path, profile_dir)
+        if network is None:
+            if not auto:
+                messagebox.showwarning(
+                    tr("未找到 FIKA 配置"),
+                    tr("没有找到 fika.jsonc。请先在高级设置中选择 SPT.Server.exe，"
+                       "或确认 FIKA 服务端已安装。"),
+                )
+            return False
+
+        port = network.backend_port or network.http_port
+        advertise = self._usable_advertise_ip(network.backend_ip)
+        bind = self._usable_bind_ip(network.http_ip)
+
+        if auto and self.cfg.fika_defaults_applied:
+            # 已经预填过：只刷新来源提示，不覆盖用户后来的修改。
+            self._set_fika_label(network, port, advertise, bind)
+            return True
+
+        changes: list[tuple[str, str]] = []
+        current_port = self.var_port.get().strip()
+        current_advertise = self.var_advertise.get().strip().strip('"')
+        current_bind = self.var_ip.get().strip()
+        if port and str(port) != current_port and (
+            not auto or current_port in ("", DEFAULT_PORT)
+        ):
+            changes.append(("port", str(port)))
+        if advertise and advertise != current_advertise and (
+            not auto or not current_advertise
+        ):
+            changes.append(("advertise", advertise))
+        # bind 会影响暴露面：只有端口、对外地址、监听地址都还是默认/空时才自动改。
+        auto_bind_ok = (
+            current_port in ("", DEFAULT_PORT)
+            and not current_advertise
+            and current_bind in ("", DEFAULT_BIND)
+        )
+        if bind and bind != current_bind and (not auto or auto_bind_ok):
+            changes.append(("bind", bind))
+
+        if not auto and changes:
+            detail = []
+            for key, value in changes:
+                label = {
+                    "port": tr("端口"),
+                    "advertise": tr("对外地址"),
+                    "bind": tr("监听 IP"),
+                }[key]
+                detail.append(f"{label}: {value}")
+            if not messagebox.askyesno(
+                tr("从 FIKA 读取"),
+                tr("将用 FIKA 配置预填以下字段：") + "\n\n" + "\n".join(detail) +
+                "\n\n" + tr("当前手动填写的值会被覆盖，继续吗？"),
+            ):
+                return False
+
+        for key, value in changes:
+            if key == "port":
+                self.var_port.set(value)
+            elif key == "advertise":
+                self.var_advertise.set(value)
+            else:
+                self.var_ip.set(value)
+        self.cfg.fika_defaults_applied = True
+        self._sync()
+        try:
+            save_config(self.cfg)
+        except Exception:
+            pass
+        self._set_fika_label(network, port, advertise, bind)
+        if changes:
+            self.log("info", "已从 FIKA 只读预填 IP/端口：" + ", ".join(v for _, v in changes))
+            if not auto:
+                self.app.show_banner("已从 FIKA 配置预填 IP/端口，可手动修改", "ok")
+            else:
+                self.app.show_banner("已从 FIKA 配置预填 IP/端口，可手动修改", "info")
+        elif not auto:
+            if port or advertise or bind:
+                messagebox.showinfo(tr("从 FIKA 读取"), tr("FIKA 值与当前配置一致。"))
+            else:
+                messagebox.showinfo(tr("从 FIKA 读取"),
+                                    tr("FIKA 配置没有可用的 IP 或端口字段。"))
+        return True
+
+    def _read_fika_defaults(self) -> None:
+        self._apply_fika_defaults(auto=False)
 
     # ---------------- 小动作
     def _toggle_auth(self) -> None:
@@ -561,6 +697,8 @@ class HostPanel(ttk.Frame):
                     self.var_dir.set(guessed)
                     self.log("info", f"自动找到存档目录：{guessed}")
             self._sync()
+            if not self.cfg.fika_defaults_applied:
+                self._apply_fika_defaults(auto=True)
 
     # ---------------- 启动前预检
     def _preflight_profile_dir(self, directory: str, *, require_write: bool = True) -> bool:

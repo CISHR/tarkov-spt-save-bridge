@@ -59,6 +59,11 @@ class ConfigAuthTest(unittest.TestCase):
         save_config(cfg, self.path)
         self.assertEqual(load_config(self.path).client_profile_dir, "")
 
+    def test_fika_defaults_flag_round_trip(self) -> None:
+        cfg = Config(fika_defaults_applied=True)
+        save_config(cfg, self.path)
+        self.assertTrue(load_config(self.path).fika_defaults_applied)
+
     def test_is_ephemeral_path(self) -> None:
         self.assertTrue(is_ephemeral_path(os.path.join(self._tmp.name, "client")))
         self.assertFalse(is_ephemeral_path(r"D:\Games\EFT\SPT_Runtime\user\profiles"))
