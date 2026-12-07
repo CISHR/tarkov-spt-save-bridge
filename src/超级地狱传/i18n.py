@@ -49,6 +49,8 @@ EN: dict[str, str] = {
     "服务器 IP": "Server IP",
     "服务器程序路径": "Server program path",
     "监听 IP": "Listen IP",
+    "对外地址": "Advertised address",
+    "留空则使用监听地址": "Leave blank to use listen address",
     "主机地址": "Host address",
     "启动器": "Launcher",
     "启动器路径": "Launcher path",
@@ -109,6 +111,11 @@ EN: dict[str, str] = {
     "复制连接": "Copy",
     "连接地址：": "Address: ",
     "连接码：未启用": "Connection code: disabled",
+    "没有可用的连接地址。请填写“对外地址”，或检查监听 IP。":
+        "No usable connection address. Fill in the advertised address or check the listen IP.",
+    "没有可用地址": "No usable address",
+    "请填写“对外地址”，或检查监听 IP 是否是有效的 IPv4/IPv6 地址。":
+        "Fill in the advertised address, or check that the listen IP is a valid IPv4/IPv6 address.",
     "连接信息已复制到剪贴板（地址 + 连接码）":
         "Connection details copied (address + code)",
     "无法写入剪贴板：": "Could not write to clipboard: ",
@@ -413,8 +420,8 @@ EN.update({
     " 正在运行。\n接收/回传与 FIKA 互斥，请先关闭服务器。":
         " is running.\nReceiving/return is mutually exclusive with FIKA; close the server first.",
     "IP 有误": "Invalid IP",
-    "请输入有效的 IPv4 地址，例如 127.0.0.1 或 0.0.0.0。":
-        "Enter a valid IPv4 address, such as 127.0.0.1 or 0.0.0.0.",
+    "请输入有效的 IPv4 或 IPv6 地址，例如 127.0.0.1、0.0.0.0 或 ::。":
+        "Enter a valid IPv4 or IPv6 address, such as 127.0.0.1, 0.0.0.0, or ::.",
     "，不需要重复启动。": ", so no restart is needed.",
     " 无法监听：": " could not listen: ",
     " 不是本机地址，实际绑定 127.0.0.1；连接信息仍使用 ": " is not a local address; binding 127.0.0.1; connection info still uses ",

@@ -141,6 +141,14 @@ class HostPanel(ttk.Frame):
         self.ent_ip = ttk.Entry(row2, textvariable=self.var_ip, width=16)
         self.ent_ip.pack(side="left", padx=(8, 0))
 
+        row2b = ttk.Frame(box)
+        row2b.pack(fill="x", pady=(8, 0))
+        ttk.Label(row2b, text="对外地址").pack(side="left")
+        self.var_advertise = tk.StringVar()
+        self.ent_advertise = ttk.Entry(row2b, textvariable=self.var_advertise)
+        self.ent_advertise.pack(side="left", fill="x", expand=True, padx=(8, 6))
+        ttk.Label(row2b, text="留空则使用监听地址", foreground="#6b7280").pack(side="left")
+
         row3 = ttk.Frame(box)
         row3.pack(fill="x", pady=(8, 0))
         row3.columnconfigure(1, weight=1)
@@ -161,8 +169,9 @@ class HostPanel(ttk.Frame):
             side="left", padx=(6, 0))
         for var in (self.var_dir, self.var_code, self.var_auth):
             var.trace_add("write", lambda *_: self._snapshot_server_state())
-        for var in (self.var_ip, self.var_port, self.var_code, self.var_auth):
+        for var in (self.var_ip, self.var_port, self.var_code, self.var_auth, self.var_advertise):
             var.trace_add("write", lambda *_: self._refresh_connection_info())
+        self.var_advertise.trace_add("write", lambda *_: self._sync())
 
         row6 = ttk.Frame(box)
         row6.pack(fill="x", pady=(8, 0))
@@ -260,6 +269,7 @@ class HostPanel(ttk.Frame):
         self.var_dir.set(cfg.host_profile_dir)
         self.var_port.set(cfg.listen_port)
         self.var_ip.set(cfg.bind_host or "127.0.0.1")
+        self.var_advertise.set(cfg.advertise_host)
         self.var_auth.set(cfg.auth_enabled)
         if cfg.auth_enabled and not cfg.connect_code:
             ensure_host_code(cfg)
@@ -292,6 +302,7 @@ class HostPanel(ttk.Frame):
         cfg.host_profile_dir = self.var_dir.get().strip().strip('"')
         cfg.listen_port = self.var_port.get().strip()
         cfg.bind_host = self.var_ip.get().strip() or "127.0.0.1"
+        cfg.advertise_host = self.var_advertise.get().strip().strip('"')
         cfg.auth_enabled = bool(self.var_auth.get())
         cfg.connect_code = self.var_code.get().strip()
         cfg.server_path = self.var_server.get().strip()
@@ -341,6 +352,29 @@ class HostPanel(ttk.Frame):
         except Exception:
             pass
 
+    @staticmethod
+    def _normalize_advertise(host: str) -> str:
+        """允许用户填 host、host:port 或 [IPv6]:port，统一成纯 host。"""
+        host = (host or "").strip().strip('"').strip()
+        if not host:
+            return ""
+        if host.startswith("[") and "]" in host:
+            inner, _, rest = host[1:].partition("]")
+            if not rest or (rest.startswith(":") and rest[1:].isdigit()):
+                host = inner
+        elif host.count(":") == 1:
+            left, right = host.rsplit(":", 1)
+            if right.isdigit():
+                host = left
+        return host.strip()
+
+    @staticmethod
+    def _format_endpoint(host: str, port: str) -> str:
+        host = (host or "").strip()
+        if ":" in host and not (host.startswith("[") and host.endswith("]")):
+            host = f"[{host}]"
+        return f"{host}:{port}"
+
     def _connection_endpoints(self) -> list[str]:
         port_text = self.var_port.get().strip()
         try:
@@ -349,18 +383,32 @@ class HostPanel(ttk.Frame):
                 raise ValueError
         except ValueError:
             return []
+
+        # “对外地址”是队友实际填写的地址；端口转发/内网穿透时通常与监听地址不同。
+        advertise = self._normalize_advertise(self.var_advertise.get())
+        if advertise and advertise not in ("0.0.0.0", "::"):
+            return [self._format_endpoint(advertise, str(port))]
+
         bind = self.var_ip.get().strip() or "127.0.0.1"
-        endpoints: list[str] = []
-        if bind == "0.0.0.0":
-            endpoints = [f"{ip}:{port}" for ip in self._local_ipv4_addresses()]
-        if not endpoints:
-            endpoints = [f"{bind}:{port}"]
-        return endpoints
+        if bind in ("0.0.0.0", "::"):
+            family = socket.AF_INET6 if bind == "::" else socket.AF_INET
+            addresses = self._local_addresses(family)
+            if not addresses:
+                return []
+            return [self._format_endpoint(addresses[0], str(port))]
+        return [self._format_endpoint(bind, str(port))]
 
     def _connection_text(self) -> str:
+        port_text = self.var_port.get().strip()
+        try:
+            port = int(port_text)
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            return tr("监听端口必须是 1-65535 之间的数字。")
         endpoints = self._connection_endpoints()
         if not endpoints:
-            return tr("先在高级设置里填好监听端口。")
+            return tr("没有可用的连接地址。请填写“对外地址”，或检查监听 IP。")
         code = self.var_code.get().strip()
         if self.var_auth.get() and not code:
             return tr("先在高级设置里生成连接码。")
@@ -378,9 +426,20 @@ class HostPanel(ttk.Frame):
         variable.set(self._connection_text())
 
     def _copy_connection(self) -> None:
+        port_text = self.var_port.get().strip()
+        try:
+            port = int(port_text)
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("端口有误", tr("监听端口必须是 1-65535 之间的数字。"))
+            return
         text = self._connection_text()
         if not self._connection_endpoints():
-            messagebox.showwarning("端口有误", "监听端口必须是 1-65535 之间的数字。")
+            messagebox.showwarning(
+                "没有可用地址",
+                tr("请填写“对外地址”，或检查监听 IP 是否是有效的 IPv4/IPv6 地址。"),
+            )
             return
         if self.var_auth.get() and not self.var_code.get().strip():
             messagebox.showwarning("连接码为空", "请先生成或填写连接码。")
@@ -395,27 +454,32 @@ class HostPanel(ttk.Frame):
         self._set_hint(tr("连接信息已复制。请将内容完整发送给队友，由队友粘贴到客户端。"), "#15803d")
 
     @staticmethod
-    def _local_ipv4_addresses() -> list[str]:
+    def _local_addresses(family: int) -> list[str]:
+        """返回一张最适合对外公布的地址，不枚举全部虚拟网卡。"""
         addresses: list[str] = []
+        target = ("8.8.8.8", 80) if family == socket.AF_INET else ("2001:4860:4860::8888", 80)
+        probe = socket.socket(family, socket.SOCK_DGRAM)
         try:
-            for item in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-                ip = item[4][0]
-                if ip and not ip.startswith("127.") and ip not in addresses:
-                    addresses.append(ip)
+            # 不真正发包，只让系统按默认路由选一张出口网卡。
+            probe.connect(target)
+            ip = probe.getsockname()[0]
+            if ip and not ip.startswith(("127.", "169.254.", "fe80:", "::1")) and ip != "::":
+                addresses.append(ip)
         except OSError:
             pass
-        if not addresses:
-            probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            try:
-                # 不真正发包，只让系统选一条出口网卡，拿到本机局域网地址。
-                probe.connect(("8.8.8.8", 80))
-                ip = probe.getsockname()[0]
-                if ip and not ip.startswith("127."):
+        finally:
+            probe.close()
+        if addresses:
+            return addresses
+
+        try:
+            for item in socket.getaddrinfo(socket.gethostname(), None, family):
+                ip = item[4][0]
+                if ip and not ip.startswith(("127.", "169.254.", "fe80:", "::1")) and ip != "::":
                     addresses.append(ip)
-            except OSError:
-                pass
-            finally:
-                probe.close()
+                    break
+        except OSError:
+            pass
         return addresses
 
     def _browse_dir(self) -> None:
@@ -533,9 +597,12 @@ class HostPanel(ttk.Frame):
         bind = self.var_ip.get().strip() or "127.0.0.1"
         try:
             import ipaddress
-            ipaddress.IPv4Address(bind)
+            ipaddress.ip_address(bind)
         except ValueError:
-            messagebox.showwarning("IP 有误", "请输入有效的 IPv4 地址，例如 127.0.0.1 或 0.0.0.0。")
+            messagebox.showwarning(
+                "IP 有误",
+                "请输入有效的 IPv4 或 IPv6 地址，例如 127.0.0.1、0.0.0.0 或 ::。",
+            )
             return
         # IP 栏允许填写端口转发 / 内网穿透工具提供的地址，或虚拟网卡地址：
         # 先按填写的地址 bind；只有 Windows 报 10049（地址不属于本机）时才回退到

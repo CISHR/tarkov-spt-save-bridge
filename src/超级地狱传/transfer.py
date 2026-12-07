@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import socket
 import threading
@@ -401,9 +402,21 @@ class TransferServer:
         if self._running:
             return
         self._cleanup_leftovers()
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            address = ipaddress.ip_address(bind_host)
+        except ValueError:
+            address = None
+        family = socket.AF_INET6 if address and address.version == 6 else socket.AF_INET
+        sock = socket.socket(family, socket.SOCK_STREAM)
         try:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if family == socket.AF_INET6:
+                try:
+                    # :: 作为双栈监听；具体 IPv6 地址只接受 IPv6。
+                    v6only = 0 if bind_host == "::" else 1
+                    sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, v6only)
+                except OSError:
+                    pass
             sock.bind((bind_host, int(port)))
             sock.listen(16)
             sock.settimeout(1.0)

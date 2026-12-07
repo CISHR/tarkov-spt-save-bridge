@@ -91,6 +91,21 @@ class TransferTest(unittest.TestCase):
         self.assertTrue(server.running)
         self.assertTrue(ping("127.0.0.1", server.port, CODE).ok)
 
+    def test_ipv6_loopback(self) -> None:
+        server = TransferServer(
+            get_profile_dir=lambda: self.host_dir,
+            get_code=lambda: CODE,
+            get_mode=lambda: MODE_RECEIVE,
+            log=lambda level, text: None,
+        )
+        try:
+            server.start(0, "::1")
+        except OSError as exc:
+            self.skipTest(f"IPv6 loopback unavailable: {exc}")
+        self.servers.append(server)
+        result = ping("::1", server.port, CODE, timeout=2)
+        self.assertTrue(result.ok, result.message)
+
     def test_repeated_restart_keeps_accepting(self) -> None:
         server = self.start(MODE_RECEIVE)
         for _ in range(5):

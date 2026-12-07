@@ -47,6 +47,7 @@ class Config:
     host_profile_dir: str = ""
     listen_port: str = DEFAULT_PORT
     bind_host: str = DEFAULT_BIND
+    advertise_host: str = ""
     server_path: str = ""
 
     client_profile_dir: str = ""
@@ -91,6 +92,7 @@ def load_config(path: str | None = None) -> Config:
     cfg.host_profile_dir = _get(parser, host_section, "profile_dir", "")
     cfg.listen_port = _get(parser, host_section, "listen_port", DEFAULT_PORT)
     cfg.bind_host = _get(parser, host_section, "bind_host", DEFAULT_BIND)
+    cfg.advertise_host = _get(parser, host_section, "advertise_host", "")
     cfg.server_path = _get(parser, host_section, "server_path", "")
 
     cfg.client_profile_dir = _get(parser, "client", "profile_dir", "")
@@ -144,6 +146,7 @@ def save_config(cfg: Config, path: str | None = None) -> str:
         "profile_dir": cfg.host_profile_dir,
         "listen_port": cfg.listen_port,
         "bind_host": cfg.bind_host,
+        "advertise_host": cfg.advertise_host,
         "server_path": cfg.server_path,
     })
     _set(parser, "client", {
