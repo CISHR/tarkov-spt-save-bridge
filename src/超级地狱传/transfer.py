@@ -357,6 +357,7 @@ class TransferServer:
         self._conns: set[socket.socket] = set()
         self._conn_lock = threading.Lock()
         self.port: int | None = None
+        self.bind_host: str | None = None
 
     @property
     def running(self) -> bool:
@@ -400,6 +401,7 @@ class TransferServer:
             raise
         self._sock = sock
         self.port = sock.getsockname()[1]
+        self.bind_host = bind_host
         self._running = True
         self._thread = threading.Thread(target=self._accept_loop, args=(sock,), daemon=True)
         try:
@@ -408,6 +410,7 @@ class TransferServer:
             self._running = False
             self._sock = None
             self.port = None
+            self.bind_host = None
             try:
                 sock.close()
             except OSError:
@@ -434,6 +437,7 @@ class TransferServer:
             except OSError:
                 pass
         self.port = None
+        self.bind_host = None
         # 停止监听后清掉上次中断留下的临时文件；活动连接已全部关闭，
         # 不会误删正在写入的新传输。
         self._cleanup_leftovers()
@@ -594,7 +598,7 @@ class TransferServer:
         target = os.path.join(directory, profile_id + ".json")
         temp = target + ".receiving"
         try:
-            self.log("info", f"{ip} 开始接收 {filename}（{_fmt_size(size)}）")
+            self.log("info", f"{ip} 开始收档 {filename}（{_fmt_size(size)}）")
             send_frame(conn, {"ok": True, "stage": "ready", "v": PROTO_VERSION})
 
             sock_file_header, blen = recv_stream_header(conn)

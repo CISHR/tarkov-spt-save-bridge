@@ -134,7 +134,7 @@ class ClientPanel(ttk.Frame):
 
         row3 = ttk.Frame(box1)
         row3.pack(fill="x", pady=(8, 0))
-        ttk.Label(row3, text="服务器 IP").pack(side="left")
+        ttk.Label(row3, text="主机地址").pack(side="left")
         self.var_ip = tk.StringVar()
         self.ent_ip = ttk.Entry(row3, textvariable=self.var_ip, width=18)
         self.ent_ip.pack(side="left", padx=(8, 16))
@@ -490,7 +490,7 @@ class ClientPanel(ttk.Frame):
             if silent:
                 self._set_status(tr("尚未填写主机地址。请将主机发送的连接信息粘贴到下方。"), "#b45309", "bad")
             else:
-                messagebox.showwarning("地址为空", "请填写服务器 IP 或域名。")
+                messagebox.showwarning("地址为空", "请填写主机地址（IP 或域名）。")
             self._refresh_primary()
             return
         if self._ping_inflight:

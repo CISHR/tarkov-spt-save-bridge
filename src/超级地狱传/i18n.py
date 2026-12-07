@@ -47,8 +47,12 @@ EN: dict[str, str] = {
     "服务器": "server",
     "服务器路径": "Server path",
     "服务器 IP": "Server IP",
+    "服务器程序路径": "Server program path",
+    "监听 IP": "Listen IP",
+    "主机地址": "Host address",
     "启动器": "Launcher",
     "启动器路径": "Launcher path",
+    "启动器路径（可选）": "Launcher path (optional)",
     "启动器（可选）": "Launcher (optional)",
     "监听端口": "Listen port",
     "连接码": "Connection code",
@@ -76,6 +80,9 @@ EN: dict[str, str] = {
     "拉取": "Download",
     "连接": "Connection",
     "主机": "Host",
+    "已连接": "Connected",
+    "主机正在收档，可以上传": "the host is collecting; you can upload",
+    "主机已散场，可以拉取": "the host has wrapped up; you can download",
     "队友": "teammates",
     "本次队伍": "This session",
     "运行状态": "Status",
@@ -91,6 +98,9 @@ EN: dict[str, str] = {
     "未开始接收": "Not receiving",
     "开始接收": "Receiving",
     "停止接收": "Stop",
+    "停止收档": "Stop collecting",
+    "已停止收档": "Collecting stopped",
+    "收档中": "Collecting",
     "启动服务器": "Start server",
     "散场": "Wrap up",
     "停止回传": "Stop",
@@ -117,7 +127,10 @@ EN: dict[str, str] = {
     "存档目录不可写": "Save folder is not writable",
     "无法在存档目录写入测试文件：\n": "Could not create a test file in the save folder:\n",
     "磁盘空间不足": "Low disk space",
+    "仍要开始收档吗？": "Start collecting anyway?",
     "服务器路径无效": "Invalid server path",
+    "服务器程序路径无效": "Invalid server program path",
+    "服务器程序不可读": "Server program is not readable",
     "请先选择 SPT.Server.exe。": "Choose SPT.Server.exe first.",
     "服务器不可读": "Server file is not readable",
     "无法读取服务器程序：\n": "Could not read the server program:\n",
@@ -172,6 +185,7 @@ EN: dict[str, str] = {
         "Connection settings changed; test again",
     "地址为空": "Address is empty",
     "请填写服务器 IP 或域名。": "Enter the server IP or hostname.",
+    "请填写主机地址（IP 或域名）。": "Enter the host address (IP or hostname).",
     "正在测试连通…": "Testing connection…",
     "开始测试连通 ": "Testing connection to ",
     "（仅探测，不传输存档）": " (probe only; no save transfer)",
@@ -392,6 +406,10 @@ EN.update({
     "存档目录所在磁盘只剩 ": "Only ",
     "，可能不足以接收存档。\n\n仍要开始接收吗？":
         " remains on the save folder's disk; this may not be enough.\n\nStart receiving anyway?",
+    "，可能不足以接收存档。\n\n仍要开始收档吗？":
+        " remains on the save folder's disk; this may not be enough.\n\nStart collecting anyway?",
+    "，可能不足以完成收档。\n\n仍要开始收档吗？":
+        " remains on the save folder's disk; this may not be enough.\n\nStart collecting anyway?",
     " 正在运行。\n接收/回传与 FIKA 互斥，请先关闭服务器。":
         " is running.\nReceiving/return is mutually exclusive with FIKA; close the server first.",
     "IP 有误": "Invalid IP",
@@ -506,6 +524,8 @@ EN.update({
         "Select a local save, then click the main button below. The app will automatically upload or download based on the host's state.",
     "请点击下方主按钮开始接收存档；待队友上传完成后，再次点击该按钮启动服务器。":
         "Click the main button below to start receiving saves. After teammates finish uploading, click it again to start the server.",
+    "请点击下方主按钮开始收档；待队友上传完成后，再次点击该按钮启动服务器。":
+        "Click the main button below to start collecting saves. After teammates finish uploading, click it again to start the server.",
     "尚未开始": "Not started",
     "请先选择存档": "Select a save first",
     "等待主机就绪": "Waiting for host",
@@ -536,6 +556,12 @@ EN.update({
         "Host is starting the server or temporarily offline; it will recover after the match.",
     "上传成功 · 等待主机启动服务器":
         "Upload complete · waiting for host to start the server",
+    "上传成功，等待主机启动服务器":
+        "Upload complete; waiting for the host to start the server",
+    "主机已进入回传模式，可以拉取":
+        "The host is in return mode; you can download",
+    "拉取成功，可以进入游戏":
+        "Download complete; ready to play",
     "上传未成功。请点击主按钮重试；若仍失败，请联系主机查看日志。":
         "Upload failed. Click the main button to retry; if it still fails, ask the host to check the log.",
     "本机存档较新，主机存档已另存":
@@ -562,6 +588,23 @@ EN.update({
         "Close the game and SPT server completely, then click the main button.",
     "FIKA 网络配置已自动同步；队友进入大厅后应可正常进入战局。":
         "FIKA network settings were synced automatically; teammates should be able to enter the raid after joining the lobby.",
+    "FIKA 配置不一致": "FIKA configuration differs",
+    "当前 FIKA 配置：": "Current FIKA configuration: ",
+    "本次连接信息：": "This session's connection: ",
+    "是否让本程序修改 FIKA 配置？": "Let this app update the FIKA configuration?",
+    "修改前会自动备份，只改 backendIp 和 backendPort，其余字段不变。":
+        "A backup is made first. Only backendIp and backendPort are changed; all other fields stay untouched.",
+    "选择「否」将保持客户原有配置，只启动存档摆渡。":
+        "Choose No to keep the existing configuration and start only the save bridge.",
+    "FIKA 网络配置已同步；队友进入大厅后应可正常进入战局。":
+        "FIKA network settings were synced; teammates should be able to enter the raid after joining the lobby.",
+    "FIKA 后端地址已同步为 ": "FIKA backend address synced to ",
+    "已保持 FIKA 配置不变（未获授权修改）":
+        "Kept the existing FIKA configuration (no permission to modify).",
+    "FIKA 配置未能检查：": "Could not inspect the FIKA configuration: ",
+    "FIKA 配置未能同步：": "Could not sync the FIKA configuration: ",
+    "检查 FIKA 配置失败：": "Failed to inspect the FIKA configuration: ",
+    "（备份 ": " (backup ",
     "服务器运行中 · 对局结束后点击“散场并回传”":
         "Server running · click Wrap up & serve after the match",
     "服务器已启动。请让队友进入游戏；对局结束后点击上方主按钮完成散场。":
@@ -579,6 +622,12 @@ EN.update({
         "Close the server manually before clicking Wrap up.",
     "仍有队友存档正在接收，请等待接收完成后再启动服务器。":
         "A teammate's save is still being received; wait for it to finish before starting the server.",
+    "仍有队友存档正在上传，请等待上传完成后再启动服务器。":
+        "A teammate's save is still uploading; wait for it to finish before starting the server.",
+    "服务器程序与存档目录可能不属于同一套 SPT：":
+        "The server program and save folder may belong to different SPT installs: ",
+    "；仍按填写的路径启动。": "; starting with the path you entered.",
+    "停止收档 ": "Stopped collecting ",
     "当前任务尚未结束，确定退出？":
         "The current task is not finished. Exit anyway?",
     "请先收齐队友存档，再启动服务器":
@@ -592,8 +641,8 @@ EN.update({
         "This address does not belong to this PC. Paste the host's latest connection details again; if it still fails, ask the host to click Copy details.",
     "端口已被其他程序占用。请先关闭游戏与 SPT 服务器后重试；若仍失败，请主机在高级设置中更换端口。":
         "The port is used by another program. Close the game and SPT server, then retry; if it still fails, ask the host to change the port in Advanced.",
-    "主机当前未开启接收。请等待主机点击“开始收档”后重试。":
-        "The host is not receiving right now. Wait for it to click Start collecting, then retry.",
+    "主机当前未开启收档。请等待主机点击“开始收档”后重试。":
+        "The host is not collecting right now. Wait for it to click Start collecting, then retry.",
     "网络未连通。请确认主机在线；若仍失败，请主机检查端口转发或内网穿透配置，并重新发送连接信息。":
         "Network unreachable. Confirm the host is online; if it still fails, ask the host to check the port-forwarding or tunnel configuration and resend the details.",
     "连接被中断。请重试；若反复出现，请主机检查端口转发或内网穿透配置。":

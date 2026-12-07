@@ -15,7 +15,7 @@ def friendly_error(message: object) -> str:
     if "10048" in text or "address already in use" in low or "端口被占用" in text:
         return tr("端口已被其他程序占用。请先关闭游戏与 SPT 服务器后重试；若仍失败，请主机在高级设置中更换端口。")
     if "10061" in text or "refused" in low or "拒绝" in text:
-        return tr("主机当前未开启接收。请等待主机点击“开始收档”后重试。")
+        return tr("主机当前未开启收档。请等待主机点击“开始收档”后重试。")
     if "10060" in text or "timed out" in low or "超时" in text:
         return tr("网络未连通。请确认主机在线；若仍失败，请主机检查端口转发或内网穿透配置，并重新发送连接信息。")
     if "10054" in text or "reset" in low or "断开" in text:

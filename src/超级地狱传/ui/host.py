@@ -14,7 +14,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .. import winproc
 from ..config import Config, ensure_host_code, save_config
-from ..fika import sync_fika_backend
+from ..fika import inspect_fika_backend, sync_fika_backend
 from ..i18n import tr
 from ..profiles import read_profile
 from ..transfer import MODE_RECEIVE, MODE_SERVE, TransferServer
@@ -62,7 +62,7 @@ class HostPanel(ttk.Frame):
         hero.pack(fill="x")
         self.lbl_hint = ttk.Label(
             hero,
-            text="请点击下方主按钮开始接收存档；待队友上传完成后，再次点击该按钮启动服务器。",
+            text="请点击下方主按钮开始收档；待队友上传完成后，再次点击该按钮启动服务器。",
             foreground="#4b5563",
             wraplength=680,
         )
@@ -96,7 +96,7 @@ class HostPanel(ttk.Frame):
         # 队伍
         box3 = ttk.LabelFrame(outer, text=" 本次队伍 ", padding=8)
         box3.pack(fill="x", pady=(10, 0))
-        self.lbl_team = ttk.Label(box3, text="已接收 0 份", foreground="#374151")
+        self.lbl_team = ttk.Label(box3, text="已收 0 份", foreground="#374151")
         self.lbl_team.pack(anchor="w")
         self.tree = ttk.Treeview(box3, columns=("nick", "status", "time"), height=4)
         self.tree.heading("#0", text="玩家 ID")
@@ -133,7 +133,7 @@ class HostPanel(ttk.Frame):
         self.var_port = tk.StringVar()
         self.ent_port = ttk.Entry(row2, textvariable=self.var_port, width=8)
         self.ent_port.pack(side="left", padx=(8, 16))
-        ttk.Label(row2, text="IP").pack(side="left")
+        ttk.Label(row2, text="监听 IP").pack(side="left")
         self.var_ip = tk.StringVar()
         self.ent_ip = ttk.Entry(row2, textvariable=self.var_ip, width=16)
         self.ent_ip.pack(side="left", padx=(8, 0))
@@ -163,7 +163,7 @@ class HostPanel(ttk.Frame):
 
         row6 = ttk.Frame(box)
         row6.pack(fill="x", pady=(8, 0))
-        ttk.Label(row6, text="服务器路径").pack(side="left")
+        ttk.Label(row6, text="服务器程序路径").pack(side="left")
         self.var_server = tk.StringVar()
         self.ent_server = ttk.Entry(row6, textvariable=self.var_server)
         self.ent_server.pack(side="left", fill="x", expand=True, padx=(8, 6))
@@ -171,7 +171,7 @@ class HostPanel(ttk.Frame):
 
         manual = ttk.Frame(self.advanced)
         manual.pack(fill="x", pady=(8, 0))
-        self.btn_receive = ttk.Button(manual, text="开始接收", width=10, command=self.toggle_receive)
+        self.btn_receive = ttk.Button(manual, text="开始收档", width=10, command=self.toggle_receive)
         self.btn_receive.pack(side="left")
         self.btn_start_server = ttk.Button(manual, text="启动服务器", width=13,
                                            command=self.start_server, state="disabled")
@@ -232,7 +232,7 @@ class HostPanel(ttk.Frame):
         self._team.clear()
         for item in self.tree.get_children():
             self.tree.delete(item)
-        self.lbl_team.configure(text=tr("已接收 0 份"))
+        self.lbl_team.configure(text=tr("已收 0 份"))
 
     def primary_action(self) -> None:
         if self._server_running_by_us() or self._server_finished:
@@ -267,11 +267,8 @@ class HostPanel(ttk.Frame):
         self.var_code.set(cfg.connect_code)
         self.var_server.set(cfg.server_path)
         if not self.var_dir.get().strip() and self.var_server.get().strip():
-            guessed = os.path.join(
-                os.path.dirname(os.path.normpath(self.var_server.get().strip())),
-                "user", "profiles",
-            )
-            if os.path.isdir(guessed):
+            guessed = self._guess_profile_dir(self.var_server.get().strip())
+            if guessed:
                 self.var_dir.set(guessed)
                 cfg.host_profile_dir = guessed
                 self.log("info", f"自动找到存档目录：{guessed}")
@@ -299,6 +296,16 @@ class HostPanel(ttk.Frame):
             ensure_host_code(cfg)
             self.var_code.set(cfg.connect_code)
         self._snapshot_server_state()
+
+    @staticmethod
+    def _guess_profile_dir(server_path: str) -> str:
+        """SPT.Server.exe -> 同级的 user\\profiles。"""
+        if not server_path:
+            return ""
+        candidate = os.path.join(
+            os.path.dirname(os.path.normpath(server_path)), "user", "profiles"
+        )
+        return candidate if os.path.isdir(candidate) else ""
 
     @staticmethod
     def _guess_server_path(profile_dir: str) -> str:
@@ -413,6 +420,11 @@ class HostPanel(ttk.Frame):
                                        initialdir=self.var_dir.get().strip().strip('"') or None)
         if path:
             self.var_dir.set(os.path.normpath(path))
+            if not self.var_server.get().strip():
+                guessed = self._guess_server_path(path)
+                if guessed:
+                    self.var_server.set(guessed)
+                    self.log("info", f"自动找到服务器：{guessed}")
             self._sync()
 
     def _open_dir(self) -> None:
@@ -436,6 +448,11 @@ class HostPanel(ttk.Frame):
                                           filetypes=[(tr("可执行文件"), "*.exe"), (tr("所有文件"), "*.*")])
         if path:
             self.var_server.set(os.path.normpath(path))
+            if not self.var_dir.get().strip():
+                guessed = self._guess_profile_dir(path)
+                if guessed:
+                    self.var_dir.set(guessed)
+                    self.log("info", f"自动找到存档目录：{guessed}")
             self._sync()
 
     # ---------------- 启动前预检
@@ -468,7 +485,7 @@ class HostPanel(ttk.Frame):
         if free < 8 * 1024 * 1024:
             return messagebox.askyesno(
                 "磁盘空间不足",
-                f"存档目录所在磁盘只剩 {fmt_size(free)}，可能不足以接收存档。\n\n仍要开始接收吗？",
+                f"存档目录所在磁盘只剩 {fmt_size(free)}，可能不足以完成收档。\n\n仍要开始收档吗？",
             )
         return True
 
@@ -521,21 +538,6 @@ class HostPanel(ttk.Frame):
         # 先按填写的地址 bind；只有 Windows 报 10049（地址不属于本机）时才回退到
         # 127.0.0.1。这样蓝盾虚拟网卡的地址能正常绑定，不会被误判成公网地址。
         try:
-            fixed = sync_fika_backend(
-                self.var_server.get().strip(),
-                directory,
-                bind,
-                port,
-            )
-            if fixed.status == "fixed":
-                self.log("ok", f"FIKA 后端地址已同步为 {fixed.new_ip}:{port}（备份 {os.path.basename(fixed.backup)}）")
-                self._set_hint(tr("FIKA 网络配置已自动同步；队友进入大厅后应可正常进入战局。"), "#15803d")
-            elif fixed.status in ("error", "no_fields"):
-                self.log("warn", f"FIKA 配置未能自动同步：{fixed.status}")
-        except Exception as exc:
-            # 修 FIKA 失败不能挡住存档摆渡本身。
-            self.log("warn", f"检查 FIKA 配置失败：{exc}")
-        try:
             self.server.start(port, bind)
         except OSError as exc:
             if bind not in ("0.0.0.0", "127.0.0.1") and (
@@ -554,19 +556,19 @@ class HostPanel(ttk.Frame):
         except Exception as exc:
             self._show_listen_error(port, exc)
             return
-        self.btn_receive.configure(text=tr("停止接收") if not serve else tr("停止回传"), state="normal")
+        self.btn_receive.configure(text=tr("停止收档") if not serve else tr("停止回传"), state="normal")
         self.ent_port.configure(state="disabled")
         self.ent_ip.configure(state="disabled")
         self.lamp.set("ok")
         mode = tr("收档") if self._mode == MODE_RECEIVE else tr("回传")
-        self.lbl_status.configure(text=tr(f"{'回传中' if serve else '接收中'} · {bind}:{port} · {mode}"), foreground="#15803d")
+        self.lbl_status.configure(text=tr(f"{'回传中' if serve else '收档中'} · {bind}:{port} · {mode}"), foreground="#15803d")
         if serve:
             self.btn_start_server.configure(state="disabled")
             self.btn_serve.configure(state="disabled")
         else:
             self.btn_start_server.configure(state="normal")
             self.btn_serve.configure(state="disabled")
-        self.log("ok", f"{'开始回传' if serve else '开始接收'} {bind}:{port}（{mode}模式）")
+        self.log("ok", f"{'开始回传' if serve else '开始收档'} {bind}:{port}（{mode}模式）")
         if not serve:
             self._reset_team()
         self._refresh_connection_info()
@@ -576,6 +578,34 @@ class HostPanel(ttk.Frame):
         except Exception:
             pass
 
+    def _check_fika_before_server(self, server_path: str, profile_dir: str,
+                                  bind: str, port: int) -> None:
+        """启动 SPT 前只读检查 FIKA；只有用户确认才写配置。"""
+        try:
+            checked = inspect_fika_backend(server_path, profile_dir, bind, port)
+            if checked.status == "mismatch":
+                prompt = (
+                    tr("当前 FIKA 配置：") + f"{checked.old_ip}:{checked.old_port}\n"
+                    + tr("本次连接信息：") + f"{checked.new_ip}:{checked.new_port}\n\n"
+                    + tr("是否让本程序修改 FIKA 配置？") + "\n"
+                    + tr("修改前会自动备份，只改 backendIp 和 backendPort，其余字段不变。") + "\n"
+                    + tr("选择「否」将保持客户原有配置，只启动存档摆渡。")
+                )
+                if messagebox.askyesno(tr("FIKA 配置不一致"), prompt, default=messagebox.NO):
+                    fixed = sync_fika_backend(server_path, profile_dir, bind, port)
+                    if fixed.status == "fixed":
+                        self.log("ok", f"FIKA 后端地址已同步为 {fixed.new_ip}:{fixed.new_port}（备份 {os.path.basename(fixed.backup)}）")
+                        self._set_hint(tr("FIKA 网络配置已同步；队友进入大厅后应可正常进入战局。"), "#15803d")
+                    elif fixed.status == "error":
+                        self.log("warn", f"FIKA 配置未能同步：{fixed.status}")
+                else:
+                    self.log("info", "已保持 FIKA 配置不变（未获授权修改）")
+            elif checked.status in ("error", "no_fields"):
+                self.log("warn", f"FIKA 配置未能检查：{checked.status}")
+        except Exception as exc:
+            # 修 FIKA 失败不能挡住存档摆渡本身。
+            self.log("warn", f"检查 FIKA 配置失败：{exc}")
+
     def stop_listen(self) -> None:
         if not self.server.running:
             return
@@ -584,34 +614,48 @@ class HostPanel(ttk.Frame):
         self.server.stop()
         self._mode = MODE_RECEIVE
         self._snapshot_server_state()
-        self.btn_receive.configure(text=tr("开始接收"), state="normal")
+        self.btn_receive.configure(text=tr("开始收档"), state="normal")
         self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="disabled")
         self.ent_port.configure(state="normal")
         self.ent_ip.configure(state="normal")
         self.lamp.set("off")
-        self.lbl_status.configure(text=tr("已停止回传") if was_serve else tr("已停止接收"), foreground="#6b7280")
-        self.log("info", f"停止{'回传' if was_serve else '接收'} {port}")
+        self.lbl_status.configure(text=tr("已停止回传") if was_serve else tr("已停止收档"), foreground="#6b7280")
+        self.log("info", f"停止{'回传' if was_serve else '收档'} {port}")
         self._refresh_primary()
 
     def start_server(self) -> None:
         if self.server.running and self.server.uploading:
-            self._set_hint(tr("仍有队友存档正在接收，请等待接收完成后再启动服务器。"), "#b45309")
+            self._set_hint(tr("仍有队友存档正在上传，请等待上传完成后再启动服务器。"), "#b45309")
             return
         path = self.var_server.get().strip()
         if not path or not os.path.isfile(path):
-            messagebox.showwarning("服务器路径无效", "请先选择 SPT.Server.exe。")
+            messagebox.showwarning("服务器程序路径无效", "请先选择 SPT.Server.exe。")
             return
         try:
             with open(path, "rb") as handle:
                 handle.read(2)
         except OSError as exc:
-            messagebox.showwarning("服务器不可读", f"无法读取服务器程序：\n{path}\n\n{exc}")
+            messagebox.showwarning("服务器程序不可读", f"无法读取服务器程序：\n{path}\n\n{exc}")
             return
+        profile_dir = self.var_dir.get().strip().strip('"')
+        expected = self._guess_server_path(profile_dir)
+        if expected and os.path.normcase(expected) != os.path.normcase(path):
+            self.log(
+                "warn",
+                f"服务器程序与存档目录可能不属于同一套 SPT：{path}；仍按填写的路径启动。",
+            )
         hit = winproc.server_running()
         if hit:
             messagebox.showinfo("服务器已在运行", f"检测到 {hit}，不需要重复启动。")
             return
+        if self.server.running:
+            try:
+                listen_port = self.server.port or int(self.var_port.get().strip())
+            except ValueError:
+                listen_port = 0
+            listen_bind = self.server.bind_host or self.var_ip.get().strip() or "127.0.0.1"
+            self._check_fika_before_server(path, profile_dir, listen_bind, listen_port)
         self._mode = MODE_RECEIVE
         self._server_finished = False
         if self.server.running:
@@ -627,7 +671,7 @@ class HostPanel(ttk.Frame):
             messagebox.showerror("启动失败", f"无法启动服务器：{exc}")
             return
         self._schedule_server_poll()
-        self.btn_receive.configure(text=tr("开始接收"), state="disabled")
+        self.btn_receive.configure(text=tr("开始收档"), state="disabled")
         self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="normal")
         self.log("ok", f"已启动服务器：{path}")
@@ -724,7 +768,7 @@ class HostPanel(ttk.Frame):
         self.lbl_status.configure(
             text=tr(f"服务器已退出（代码 {code}）· 可重新启动或散场"), foreground="#b91c1c")
         if not self.server.running:
-            self.btn_receive.configure(text=tr("开始接收"), state="normal")
+            self.btn_receive.configure(text=tr("开始收档"), state="normal")
             self.ent_port.configure(state="normal")
             self.ent_ip.configure(state="normal")
         self.btn_start_server.configure(state="normal")
@@ -811,8 +855,8 @@ class HostPanel(ttk.Frame):
         if event.get("kind") == "upload":
             count = sum(1 for iid in self._team.values()
                         if self.tree.item(iid, "values")[1] == tr("已上传"))
-            self.lbl_team.configure(text=tr(f"已接收 {count} 份"))
-            self.app.show_banner(f"已接收 {nick}，等待其他队友或启动服务器", "ok")
+            self.lbl_team.configure(text=tr(f"已收 {count} 份"))
+            self.app.show_banner(f"已收 {nick}，等待其他队友或启动服务器", "ok")
         else:
             self.app.show_banner(f"已回传 {nick}，可以关闭程序", "ok")
 
