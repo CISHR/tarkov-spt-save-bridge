@@ -542,6 +542,8 @@ EN.update({
         "Click the main button below to start receiving saves. After teammates finish uploading, click it again to start the server.",
     "请点击下方主按钮开始收档；待队友上传完成后，再次点击该按钮启动服务器。":
         "Click the main button below to start collecting saves. After teammates finish uploading, click it again to start the server.",
+    "请填写主机地址和端口，选择本机存档，然后点击下方主按钮。":
+        "Enter the host address and port, select a local save, then click the main button below.",
     "尚未开始": "Not started",
     "请先选择存档": "Select a save first",
     "等待主机就绪": "Waiting for host",
@@ -561,6 +563,8 @@ EN.update({
         "Invalid port. Click Apply details and paste the host's message again.",
     "尚未填写主机地址。请将主机发送的连接信息粘贴到下方。":
         "No host address yet. Paste the host's connection details below.",
+    "尚未填写主机地址。请在上方填写主机 IP 或域名。":
+        "No host address yet. Enter the host IP or domain name above.",
     "已连接 · 主机正在收档，可以上传": "Connected · host is collecting; you can upload",
     "已连接 · 主机已散场，可以拉取": "Connected · host is serving; you can download",
     "已连接 · 等待主机就绪": "Connected · waiting for host",
@@ -667,12 +671,16 @@ EN.update({
         "Make sure all teammates have exited the game.\n\nContinue?",
     "该地址不属于本机。请重新粘贴主机发送的连接信息；若仍失败，请主机点击“复制连接信息”。":
         "This address does not belong to this PC. Paste the host's latest connection details again; if it still fails, ask the host to click Copy details.",
+    "该地址不属于本机。请检查主机地址是否正确；若仍失败，请让主机确认监听地址。":
+        "This address does not belong to this PC. Check the host address; if it still fails, ask the host to confirm the listen address.",
     "端口已被其他程序占用。请先关闭游戏与 SPT 服务器后重试；若仍失败，请主机在高级设置中更换端口。":
         "The port is used by another program. Close the game and SPT server, then retry; if it still fails, ask the host to change the port in Advanced.",
     "主机当前未开启收档。请等待主机点击“开始收档”后重试。":
         "The host is not collecting right now. Wait for it to click Start collecting, then retry.",
     "网络未连通。请确认主机在线；若仍失败，请主机检查端口转发或内网穿透配置，并重新发送连接信息。":
         "Network unreachable. Confirm the host is online; if it still fails, ask the host to check the port-forwarding or tunnel configuration and resend the details.",
+    "网络未连通。请确认主机在线，并让主机检查端口转发或内网穿透配置。":
+        "Network unreachable. Confirm the host is online and ask it to check the port-forwarding or tunnel configuration.",
     "连接被中断。请重试；若反复出现，请主机检查端口转发或内网穿透配置。":
         "The connection was interrupted. Retry; if it keeps happening, ask the host to check the port-forwarding or tunnel configuration.",
     "主机仍在运行服务器。请等待主机完成散场后再拉取。":
@@ -689,6 +697,8 @@ EN.update({
         "File verification failed; your existing local save was not modified. Retry.",
     "连接码不正确。请让主机重新发送连接信息并再次粘贴。":
         "The connection code is incorrect. Ask the host to resend the details and paste them again.",
+    "连接码不正确。请让主机重新告知连接码。":
+        "The connection code is incorrect. Ask the host to tell you the code again.",
     "主机当前状态与该操作不匹配。请稍候重试。":
         "The host state does not match this action. Wait a moment and retry.",
     "操作未成功，且未获取到具体原因。请重试；若仍失败，请主机查看日志。":
@@ -787,6 +797,9 @@ EN.update({
         "Prefilled local port/public address from FIKA (read-only): ",
     "已从 FIKA 配置预填本地端口/对外地址，可手动修改":
         "Prefilled local port/public address from FIKA; you can still edit them.",
+    "已从 FIKA 只读预填本地端口：": "Prefilled local port from FIKA (read-only): ",
+    "已从 FIKA 配置预填本地端口，可手动修改":
+        "Prefilled local port from FIKA; you can still edit it.",
     "（FIKA 本地端口被占用，已改用默认端口）":
         " (FIKA local port was busy; using the default port)",
     "FIKA 本地端口被占用，已改用默认端口 ":

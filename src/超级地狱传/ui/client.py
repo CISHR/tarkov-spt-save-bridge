@@ -18,7 +18,6 @@ from ..transfer import MODE_RECEIVE, MODE_SERVE, Result
 from ..transfer import download as transfer_download
 from ..transfer import ping as transfer_ping
 from ..transfer import upload as transfer_upload
-from .connection import parse_connection_text
 from .friendly import friendly_error
 from .widgets import Lamp, ToggleSwitch, fmt_size, localize_tree, open_folder
 
@@ -67,13 +66,24 @@ class ClientPanel(ttk.Frame):
             hero,
             background="#f0f0f0",
             anchor="w",
-            text="请选择本机存档，然后点击下方主按钮。程序将根据主机状态自动执行上传或拉取。",
+            text="请填写主机地址和端口，选择本机存档，然后点击下方主按钮。",
             foreground="#4b5563",
             wraplength=680,
             height=2,
             justify="left",
         )
         self.lbl_hint.pack(anchor="w", pady=(0, 10))
+
+        conn_row = ttk.Frame(hero)
+        conn_row.pack(fill="x", pady=(0, 8))
+        ttk.Label(conn_row, text="主机地址").pack(side="left")
+        self.var_ip = tk.StringVar()
+        self.ent_ip = ttk.Entry(conn_row, textvariable=self.var_ip, width=18)
+        self.ent_ip.pack(side="left", padx=(8, 16))
+        ttk.Label(conn_row, text="端口").pack(side="left")
+        self.var_port = tk.StringVar()
+        self.ent_port = ttk.Entry(conn_row, textvariable=self.var_port, width=8)
+        self.ent_port.pack(side="left", padx=(8, 0))
 
         row2 = ttk.Frame(hero)
         row2.pack(fill="x")
@@ -105,16 +115,6 @@ class ClientPanel(ttk.Frame):
         )
         self.btn_cancel.pack(side="left", padx=(8, 0))
 
-        paste_box = ttk.LabelFrame(hero, text=" 主机连接信息（可选） ", padding=8)
-        paste_box.pack(fill="x", pady=(12, 0))
-        self.var_paste = tk.StringVar()
-        self.ent_paste = ttk.Entry(paste_box, textvariable=self.var_paste)
-        self.ent_paste.pack(side="left", fill="x", expand=True)
-        self.ent_paste.bind("<Return>", lambda _e: self._apply_connection_text())
-        ttk.Button(
-            paste_box, text="应用连接信息", width=13, command=self._apply_connection_text
-        ).pack(side="left", padx=(8, 0))
-
         self.btn_advanced = ttk.Button(
             outer, text="显示高级设置 ▸", width=16, command=self._toggle_advanced
         )
@@ -135,17 +135,6 @@ class ClientPanel(ttk.Frame):
         ttk.Button(row, text="浏览…", width=8, command=self._browse_dir).pack(side="left")
         ttk.Button(row, text="打开", width=6, command=lambda: open_folder(self.var_dir.get().strip())).pack(
             side="left", padx=(6, 0))
-
-        row3 = ttk.Frame(box1)
-        row3.pack(fill="x", pady=(8, 0))
-        ttk.Label(row3, text="主机地址").pack(side="left")
-        self.var_ip = tk.StringVar()
-        self.ent_ip = ttk.Entry(row3, textvariable=self.var_ip, width=18)
-        self.ent_ip.pack(side="left", padx=(8, 16))
-        ttk.Label(row3, text="端口").pack(side="left")
-        self.var_port = tk.StringVar()
-        self.ent_port = ttk.Entry(row3, textvariable=self.var_port, width=8)
-        self.ent_port.pack(side="left", padx=(8, 0))
 
         row4 = ttk.Frame(box1)
         row4.pack(fill="x", pady=(8, 0))
@@ -221,22 +210,6 @@ class ClientPanel(ttk.Frame):
     def _set_status(self, text: str, color: str = "#6b7280", lamp: str = "off") -> None:
         self.lbl_status.configure(text=text, foreground=color)
         self.lamp.set(lamp)
-
-    def _apply_connection_text(self) -> None:
-        info = parse_connection_text(self.var_paste.get(), self.var_port.get() or "64542")
-        if info is None:
-            self._set_hint(tr("未能识别地址。请将主机发送的完整连接信息粘贴到此处。"), "#b45309")
-            return
-        self.var_ip.set(info.host)
-        self.var_port.set(info.port)
-        if info.code:
-            self.var_use_code.set(True)
-            self.var_code.set(info.code)
-            self._toggle_code()
-        self.invalidate_ping()
-        self._set_hint(tr(f"已识别主机 {info.host}:{info.port}。请点击下方主按钮继续。"), "#15803d")
-        self.log("info", f"从粘贴内容识别连接：{info.host}:{info.port}")
-        self.test_conn(silent=True)
 
     # ---------------- 配置
     def _load(self) -> None:
@@ -509,7 +482,7 @@ class ClientPanel(ttk.Frame):
                 raise ValueError
         except ValueError:
             if silent:
-                self._set_status(tr("端口无效。请点击“应用连接信息”，重新粘贴主机发送的内容。"), "#b91c1c", "bad")
+                self._set_status(tr("端口必须是 1-65535 之间的数字。"), "#b91c1c", "bad")
             else:
                 messagebox.showwarning("端口有误", "端口必须是 1-65535 之间的数字。")
             self._refresh_primary()
@@ -517,7 +490,7 @@ class ClientPanel(ttk.Frame):
         ip = self.var_ip.get().strip()
         if not ip:
             if silent:
-                self._set_status(tr("尚未填写主机地址。请将主机发送的连接信息粘贴到下方。"), "#b45309", "bad")
+                self._set_status(tr("尚未填写主机地址。请在上方填写主机 IP 或域名。"), "#b45309", "bad")
             else:
                 messagebox.showwarning("地址为空", "请填写主机地址（IP 或域名）。")
             self._refresh_primary()
