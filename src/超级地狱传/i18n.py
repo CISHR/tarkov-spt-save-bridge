@@ -633,6 +633,8 @@ EN.update({
         "The SPT server may still be shutting down; retrying the return port.",
     "所有已登记队友都已拉取，回传将在 5 秒后自动停止。":
         "All registered teammates have downloaded; return mode will stop automatically in 5 seconds.",
+    "所有已登记队友都已拉取，回传将在 30 秒后自动停止；还有队友要拉请抓紧。":
+        "All registered teammates have downloaded; return mode stops in 30 seconds. Late teammates should download now.",
     "所有队友已拉取，已自动停止回传":
         "All teammates downloaded; return mode stopped automatically.",
     "服务器异常退出（代码 ": "Server exited abnormally (code ",
@@ -647,6 +649,8 @@ EN.update({
     "回传未启动；请检查服务器进程和端口":
         "Return mode did not start; check the server process and port.",
     " 仍在运行": " is still running",
+    "已进入散场回传模式，请通知所有队友拉取；全部拉取后 30 秒自动停止":
+        "Return mode is open. Ask every teammate to download; it closes 30 seconds after all are done.",
     "已进入散场回传模式，队友可以拉取存档":
         "Return mode is active; teammates can download.",
     "服务器已退出；可重新启动，或点击“散场”让队友拉取存档":

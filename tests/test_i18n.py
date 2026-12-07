@@ -32,6 +32,14 @@ class I18nTest(unittest.TestCase):
         self.assertIn(path, text)
         self.assertIn("Server started", text)
 
+    def test_wrap_up_hints_are_english(self) -> None:
+        self.assertNotRegex(
+            i18n.tr("所有已登记队友都已拉取，回传将在 30 秒后自动停止；还有队友要拉请抓紧。"),
+            r"[\u4e00-\u9fff]")
+        self.assertNotRegex(
+            i18n.tr("已进入散场回传模式，请通知所有队友拉取；全部拉取后 30 秒自动停止"),
+            r"[\u4e00-\u9fff]")
+
     def test_tunnel_hint_is_english(self) -> None:
         self.assertEqual(i18n.tr("本地端口："), "Local port: ")
         self.assertNotRegex(

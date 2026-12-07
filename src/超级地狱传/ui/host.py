@@ -253,7 +253,7 @@ class HostPanel(ttk.Frame):
             pass
 
     def _maybe_schedule_serve_stop(self) -> None:
-        """所有已登记队友都拉取过后，留 5 秒余量再自动停回传。"""
+        """所有已登记队友都拉取过后，留 30 秒余量给迟到队友再自动停回传。"""
         if self._mode != MODE_SERVE or not self.server.running:
             return
         if not self._team or self._serve_stop_job is not None:
@@ -261,10 +261,10 @@ class HostPanel(ttk.Frame):
         if not set(self._team).issubset(self._downloaded):
             return
         self._set_hint(
-            tr("所有已登记队友都已拉取，回传将在 5 秒后自动停止。"),
+            tr("所有已登记队友都已拉取，回传将在 30 秒后自动停止；还有队友要拉请抓紧。"),
             "#15803d",
         )
-        self._serve_stop_job = self.root.after(5000, self._auto_stop_serve)
+        self._serve_stop_job = self.root.after(30000, self._auto_stop_serve)
 
     def _auto_stop_serve(self) -> None:
         self._serve_stop_job = None
@@ -676,6 +676,24 @@ class HostPanel(ttk.Frame):
         if self.server.running and self.server.uploading:
             self._set_hint(tr("仍有队友存档正在上传，请等待上传完成后再启动服务器。"), "#b45309")
             return
+        # 开服后未上传的队友无法加入；用与“已收 N 份”完全相同的口径提醒一次。
+        uploaded = sum(
+            1 for iid in self._team.values()
+            if self.tree.item(iid, "values")[1] == tr("已上传")
+        )
+        if uploaded == 0:
+            confirm = messagebox.askyesno(
+                "确认开服",
+                "尚未收到任何队友存档。开服后队友将无法加入。\n\n确定仍要开服吗？",
+            )
+        else:
+            confirm = messagebox.askyesno(
+                "确认开服",
+                f"已收到 {uploaded} 份队友存档。\n"
+                "请确认该到的队友都已上传；开服后未上传的队友将无法加入。\n\n是否继续？",
+            )
+        if not confirm:
+            return
         path = self.var_server.get().strip()
         if not path or not os.path.isfile(path):
             messagebox.showwarning("服务器程序路径无效", "请先选择 SPT.Server.exe。")
@@ -734,6 +752,7 @@ class HostPanel(ttk.Frame):
         if self._server_running_by_us():
             if not messagebox.askyesno(
                 "确认散场",
+                f"本次共有 {len(self._team)} 位队友上传了存档。\n"
                 "将关闭由本程序启动的 SPT 服务器，并切换至回传模式。\n"
                 "请确认所有队友均已退出游戏。\n\n是否继续？",
             ):
@@ -771,7 +790,7 @@ class HostPanel(ttk.Frame):
             self._refresh_primary()
             self.app.show_banner("回传未启动；请检查服务器进程和端口", "warn")
             return
-        self.app.show_banner("已进入散场回传模式，队友可以拉取存档", "ok")
+        self.app.show_banner("已进入散场回传模式，请通知所有队友拉取；全部拉取后 30 秒自动停止", "ok")
 
     def _server_running_by_us(self) -> bool:
         proc = self._server_proc
