@@ -143,14 +143,18 @@ class HostPanel(ttk.Frame):
 
         row2 = ttk.Frame(box)
         row2.pack(fill="x", pady=(8, 0))
-        ttk.Label(row2, text="监听端口").pack(side="left")
+        ttk.Label(row2, text="本地端口").pack(side="left")
         self.var_port = tk.StringVar()
         self.ent_port = ttk.Entry(row2, textvariable=self.var_port, width=8)
-        self.ent_port.pack(side="left", padx=(8, 16))
-        ttk.Label(row2, text="监听 IP").pack(side="left")
+        self.ent_port.pack(side="left", padx=(8, 10))
+        ttk.Label(
+            row2,
+            text="本机监听，由樱花等隧道转发；不需要公网可访问",
+            foreground="#6b7280",
+        ).pack(side="left")
+        # 本机绑定地址不再是用户必填项：默认只监听回环，隧道客户端在同一台机器上即可。
+        # 仍保留 config 的 bind_host 字段，供旧配置或高级场景兼容。
         self.var_ip = tk.StringVar()
-        self.ent_ip = ttk.Entry(row2, textvariable=self.var_ip, width=16)
-        self.ent_ip.pack(side="left", padx=(8, 0))
 
         row2b = ttk.Frame(box)
         row2b.pack(fill="x", pady=(8, 0))
@@ -158,7 +162,11 @@ class HostPanel(ttk.Frame):
         self.var_advertise = tk.StringVar()
         self.ent_advertise = ttk.Entry(row2b, textvariable=self.var_advertise)
         self.ent_advertise.pack(side="left", fill="x", expand=True, padx=(8, 6))
-        ttk.Label(row2b, text="留空则使用监听地址", foreground="#6b7280").pack(side="left")
+        ttk.Label(row2b, text="对外端口").pack(side="left", padx=(4, 0))
+        self.var_advertise_port = tk.StringVar()
+        self.ent_advertise_port = ttk.Entry(row2b, textvariable=self.var_advertise_port, width=8)
+        self.ent_advertise_port.pack(side="left", padx=(8, 6))
+        ttk.Label(row2b, text="留空则用本地端口", foreground="#6b7280").pack(side="left")
 
         row3 = ttk.Frame(box)
         row3.pack(fill="x", pady=(8, 0))
@@ -175,9 +183,11 @@ class HostPanel(ttk.Frame):
             side="left", padx=(6, 0))
         for var in (self.var_dir, self.var_code, self.var_auth):
             var.trace_add("write", lambda *_: self._snapshot_server_state())
-        for var in (self.var_ip, self.var_port, self.var_code, self.var_auth, self.var_advertise):
+        for var in (self.var_ip, self.var_port, self.var_code, self.var_auth, self.var_advertise,
+                    self.var_advertise_port):
             var.trace_add("write", lambda *_: self._refresh_connection_info())
         self.var_advertise.trace_add("write", lambda *_: self._sync())
+        self.var_advertise_port.trace_add("write", lambda *_: self._sync())
 
         row6 = ttk.Frame(box)
         row6.pack(fill="x", pady=(8, 0))
@@ -320,6 +330,7 @@ class HostPanel(ttk.Frame):
         # 先恢复连接码开关，再恢复对外地址；后者的 trace 会触发 _sync()。
         self.var_auth.set(cfg.auth_enabled)
         self.var_advertise.set(cfg.advertise_host)
+        self.var_advertise_port.set(cfg.advertise_port)
         if cfg.auth_enabled and not cfg.connect_code:
             ensure_host_code(cfg)
             try:
@@ -340,7 +351,7 @@ class HostPanel(ttk.Frame):
                 self.var_server.set(guessed)
                 cfg.server_path = guessed
                 self.log("info", f"自动找到服务器：{guessed}")
-        if not cfg.fika_defaults_applied:
+        if not cfg.fika_defaults_applied or not self.var_advertise_port.get().strip():
             self._apply_fika_defaults(auto=True)
         self._toggle_auth()
         self._mode = MODE_RECEIVE
@@ -354,6 +365,7 @@ class HostPanel(ttk.Frame):
         cfg.listen_port = self.var_port.get().strip()
         cfg.bind_host = self.var_ip.get().strip() or "127.0.0.1"
         cfg.advertise_host = self.var_advertise.get().strip().strip('"')
+        cfg.advertise_port = self.var_advertise_port.get().strip()
         cfg.auth_enabled = bool(self.var_auth.get())
         cfg.connect_code = self.var_code.get().strip()
         cfg.server_path = self.var_server.get().strip()
@@ -396,14 +408,6 @@ class HostPanel(ttk.Frame):
         return str(address)
 
     @staticmethod
-    def _usable_bind_ip(value: str) -> str:
-        """只把 FIKA 的 0.0.0.0/:: 当作 bind 建议，公网地址不能直接 bind。"""
-        text = (value or "").strip().strip('"').strip("[]")
-        if text in ("0.0.0.0", "::"):
-            return text
-        return ""
-
-    @staticmethod
     def _port_available(port: int, bind: str) -> bool:
         """只做一次临时 bind 探测，不启动监听；用于选择 FIKA 建议端口。"""
         family = socket.AF_INET6 if ":" in bind else socket.AF_INET
@@ -419,23 +423,24 @@ class HostPanel(ttk.Frame):
         finally:
             sock.close()
 
-    def _set_fika_label(self, network, port: int | None, advertise: str, bind: str,
-                        *, fallback: bool = False) -> None:
+    def _set_fika_label(self, network, local_port: int | None, advertise: str,
+                        advertise_port: int | None, *, fallback: bool = False) -> None:
         if not hasattr(self, "lbl_fika"):
             return
         bits = [tr("FIKA 只读读取：") + os.path.basename(network.source)]
-        if port:
-            bits.append(f"{tr('端口')} {port}")
+        if local_port:
+            bits.append(f"{tr('本地端口')} {local_port}")
         if advertise:
-            bits.append(f"{tr('对外地址')} {advertise}")
-        if bind:
-            bits.append(f"{tr('监听 IP')} {bind}")
+            public = advertise
+            if advertise_port:
+                public = self._format_endpoint(advertise, str(advertise_port))
+            bits.append(f"{tr('对外地址')} {public}")
         if fallback:
-            bits.append(tr("（FIKA 端口被占用，已改用默认端口）"))
+            bits.append(tr("（FIKA 本地端口被占用，已改用默认端口）"))
         self.lbl_fika.configure(text=" · ".join(bits))
 
     def _apply_fika_defaults(self, *, auto: bool) -> bool:
-        """只读预填；已有手动配置不静默覆盖。"""
+        """只读预填：FIKA 的 backendIp/Port 只用于对外，不用来 bind 本机。"""
         server_path = self.var_server.get().strip() or self.cfg.server_path
         profile_dir = self.var_dir.get().strip()
         network = read_fika_network(server_path, profile_dir)
@@ -448,59 +453,62 @@ class HostPanel(ttk.Frame):
                 )
             return False
 
-        port = network.backend_port or network.http_port
+        # FIKA 的 http.ip/http.port 是本机 SPT 的监听；backendIp/backendPort 是
+        # 樱花等隧道暴露给队友的地址。桥接程序只需要在本机监听，由隧道转发。
+        local_port = network.http_port or network.backend_port
+        public_port = network.backend_port or network.http_port
         advertise = self._usable_advertise_ip(network.backend_ip)
-        bind = self._usable_bind_ip(network.http_ip)
 
-        if auto and self.cfg.fika_defaults_applied:
+        if auto and self.cfg.fika_defaults_applied and self.var_advertise_port.get().strip():
             # 已经预填过：只刷新来源提示，不覆盖用户后来的修改。
             try:
                 current_port = int(self.var_port.get().strip())
             except ValueError:
                 current_port = None
+            try:
+                current_public_port = int(self.var_advertise_port.get().strip())
+            except ValueError:
+                current_public_port = None
             self._set_fika_label(
                 network,
                 current_port,
                 self.var_advertise.get().strip().strip('"'),
-                self.var_ip.get().strip(),
+                current_public_port,
             )
             return True
+
         changes: list[tuple[str, str]] = []
         current_port = self.var_port.get().strip()
         current_advertise = self.var_advertise.get().strip().strip('"')
-        current_bind = self.var_ip.get().strip()
+        current_advertise_port = self.var_advertise_port.get().strip()
         fallback = False
-        if auto and port and current_port in ("", DEFAULT_PORT):
-            probe_bind = bind or current_bind or DEFAULT_BIND
-            if not winproc.server_running() and not self._port_available(port, probe_bind):
+        if auto and local_port and current_port in ("", DEFAULT_PORT):
+            probe_bind = self.var_ip.get().strip() or DEFAULT_BIND
+            if not winproc.server_running() and not self._port_available(local_port, probe_bind):
                 default_port = int(DEFAULT_PORT)
-                if port != default_port and self._port_available(default_port, probe_bind):
-                    port = default_port
+                if local_port != default_port and self._port_available(default_port, probe_bind):
+                    local_port = default_port
                     fallback = True
-        if port and str(port) != current_port and (
+        if local_port and str(local_port) != current_port and (
             not auto or current_port in ("", DEFAULT_PORT)
         ):
-            changes.append(("port", str(port)))
+            changes.append(("listen_port", str(local_port)))
         if advertise and advertise != current_advertise and (
             not auto or not current_advertise
         ):
             changes.append(("advertise", advertise))
-        # bind 会影响暴露面：只有端口、对外地址、监听地址都还是默认/空时才自动改。
-        auto_bind_ok = (
-            current_port in ("", DEFAULT_PORT)
-            and not current_advertise
-            and current_bind in ("", DEFAULT_BIND)
-        )
-        if bind and bind != current_bind and (not auto or auto_bind_ok):
-            changes.append(("bind", bind))
+        if public_port and str(public_port) != current_advertise_port and (
+            not auto or not current_advertise_port
+        ):
+            changes.append(("advertise_port", str(public_port)))
 
         if not auto and changes:
             detail = []
             for key, value in changes:
                 label = {
-                    "port": tr("端口"),
+                    "listen_port": tr("本地端口"),
                     "advertise": tr("对外地址"),
-                    "bind": tr("监听 IP"),
+                    "advertise_port": tr("对外端口"),
                 }[key]
                 detail.append(f"{label}: {value}")
             if not messagebox.askyesno(
@@ -511,29 +519,28 @@ class HostPanel(ttk.Frame):
                 return False
 
         for key, value in changes:
-            if key == "port":
+            if key == "listen_port":
                 self.var_port.set(value)
             elif key == "advertise":
                 self.var_advertise.set(value)
             else:
-                self.var_ip.set(value)
+                self.var_advertise_port.set(value)
         self.cfg.fika_defaults_applied = True
         self._sync()
         try:
             save_config(self.cfg)
         except Exception:
             pass
-        self._set_fika_label(network, port, advertise, bind, fallback=fallback)
+        self._set_fika_label(network, local_port, advertise, public_port, fallback=fallback)
         if changes:
-            self.log("info", "已从 FIKA 只读预填 IP/端口：" + ", ".join(v for _, v in changes))
+            self.log("info", "已从 FIKA 只读预填本地端口/对外地址：" +
+                     ", ".join(v for _, v in changes))
             if fallback:
-                self.log("warn", f"FIKA 端口被占用，已改用默认端口 {DEFAULT_PORT}")
-            if not auto:
-                self.app.show_banner("已从 FIKA 配置预填 IP/端口，可手动修改", "ok")
-            else:
-                self.app.show_banner("已从 FIKA 配置预填 IP/端口，可手动修改", "info")
+                self.log("warn", f"FIKA 本地端口被占用，已改用默认端口 {DEFAULT_PORT}")
+            self.app.show_banner("已从 FIKA 配置预填本地端口/对外地址，可手动修改",
+                                 "info" if auto else "ok")
         elif not auto:
-            if port or advertise or bind:
+            if local_port or advertise or public_port:
                 messagebox.showinfo(tr("从 FIKA 读取"), tr("FIKA 值与当前配置一致。"))
             else:
                 messagebox.showinfo(tr("从 FIKA 读取"),
@@ -588,16 +595,26 @@ class HostPanel(ttk.Frame):
             host = f"[{host}]"
         return f"{host}:{port}"
 
-    def _connection_endpoints(self) -> list[str]:
-        port_text = self.var_port.get().strip()
+    def _advertised_port(self) -> int | None:
+        """队友看到的端口；有对外地址时才用对外端口，否则退回本地端口。"""
+        advertise_host = self._normalize_advertise(self.var_advertise.get())
+        port_text = (
+            (self.var_advertise_port.get().strip() or self.var_port.get().strip())
+            if advertise_host
+            else self.var_port.get().strip()
+        )
         try:
             port = int(port_text)
-            if not 1 <= port <= 65535:
-                raise ValueError
         except ValueError:
+            return None
+        return port if 1 <= port <= 65535 else None
+
+    def _connection_endpoints(self) -> list[str]:
+        port = self._advertised_port()
+        if port is None:
             return []
 
-        # “对外地址”是队友实际填写的地址；端口转发/内网穿透时通常与监听地址不同。
+        # “对外地址”是队友实际填写的地址；端口转发/内网穿透时通常与本机监听地址不同。
         advertise = self._normalize_advertise(self.var_advertise.get())
         if advertise and advertise not in ("0.0.0.0", "::"):
             return [self._format_endpoint(advertise, str(port))]
@@ -612,16 +629,11 @@ class HostPanel(ttk.Frame):
         return [self._format_endpoint(bind, str(port))]
 
     def _connection_text(self) -> str:
-        port_text = self.var_port.get().strip()
-        try:
-            port = int(port_text)
-            if not 1 <= port <= 65535:
-                raise ValueError
-        except ValueError:
-            return tr("监听端口必须是 1-65535 之间的数字。")
+        if self._advertised_port() is None:
+            return tr("对外端口必须是 1-65535 之间的数字；留空则使用本地端口。")
         endpoints = self._connection_endpoints()
         if not endpoints:
-            return tr("没有可用的连接地址。请填写“对外地址”，或检查监听 IP。")
+            return tr("没有可用的连接地址。请填写“对外地址”，或检查本地监听地址。")
         code = self.var_code.get().strip()
         if self.var_auth.get() and not code:
             return tr("先在高级设置里生成连接码。")
@@ -639,19 +651,17 @@ class HostPanel(ttk.Frame):
         variable.set(self._connection_text())
 
     def _copy_connection(self) -> None:
-        port_text = self.var_port.get().strip()
-        try:
-            port = int(port_text)
-            if not 1 <= port <= 65535:
-                raise ValueError
-        except ValueError:
-            messagebox.showwarning("端口有误", tr("监听端口必须是 1-65535 之间的数字。"))
+        if self._advertised_port() is None:
+            messagebox.showwarning(
+                "端口有误",
+                tr("对外端口必须是 1-65535 之间的数字；留空则使用本地端口。"),
+            )
             return
         text = self._connection_text()
         if not self._connection_endpoints():
             messagebox.showwarning(
                 "没有可用地址",
-                tr("请填写“对外地址”，或检查监听 IP 是否是有效的 IPv4/IPv6 地址。"),
+                tr("请填写“对外地址”，或检查本地监听地址是否是有效的 IPv4/IPv6 地址。"),
             )
             return
         if self.var_auth.get() and not self.var_code.get().strip():
@@ -734,7 +744,7 @@ class HostPanel(ttk.Frame):
                     self.var_dir.set(guessed)
                     self.log("info", f"自动找到存档目录：{guessed}")
             self._sync()
-            if not self.cfg.fika_defaults_applied:
+            if not self.cfg.fika_defaults_applied or not self.var_advertise_port.get().strip():
                 self._apply_fika_defaults(auto=True)
 
     # ---------------- 启动前预检
@@ -774,7 +784,7 @@ class HostPanel(ttk.Frame):
     def _show_listen_error(self, port: int, exc: Exception) -> None:
         plain = friendly_error(exc)
         self._set_status(plain, "#b91c1c", "bad")
-        self._set_hint(tr("监听端口未能启动。请先关闭游戏与 SPT 服务器；若仍失败，请在高级设置中更换端口。"), "#b91c1c")
+        self._set_hint(tr("本地端口未能启动。请先关闭游戏与 SPT 服务器；若仍失败，请在高级设置中更换本地端口。"), "#b91c1c")
         self.log("err", f"端口 {port} 无法监听：{exc}")
         self._refresh_primary()
 
@@ -798,7 +808,7 @@ class HostPanel(ttk.Frame):
             if not 1 <= port <= 65535:
                 raise ValueError
         except ValueError:
-            messagebox.showwarning("端口有误", "监听端口必须是 1-65535 之间的数字。")
+            messagebox.showwarning("端口有误", "本地端口必须是 1-65535 之间的数字。")
             return False
         directory = self.var_dir.get().strip().strip('"')
         if not directory or not os.path.isdir(directory):
@@ -828,7 +838,6 @@ class HostPanel(ttk.Frame):
             return False
         self.btn_receive.configure(text=tr("停止收档") if not serve else tr("停止回传"), state="normal")
         self.ent_port.configure(state="disabled")
-        self.ent_ip.configure(state="disabled")
         self.lamp.set("ok")
         mode = tr("收档") if self._mode == MODE_RECEIVE else tr("回传")
         self.lbl_status.configure(text=tr(f"{'回传中' if serve else '收档中'} · {bind}:{port} · {mode}"), foreground="#15803d")
@@ -906,7 +915,6 @@ class HostPanel(ttk.Frame):
         self.btn_start_server.configure(state="disabled")
         self.btn_serve.configure(state="disabled")
         self.ent_port.configure(state="normal")
-        self.ent_ip.configure(state="normal")
         self.lamp.set("off")
         self.lbl_status.configure(text=tr("已停止回传") if was_serve else tr("已停止收档"), foreground="#6b7280")
         self.log("info", f"停止{'回传' if was_serve else '收档'} {port}")
@@ -1080,7 +1088,6 @@ class HostPanel(ttk.Frame):
         if not self.server.running:
             self.btn_receive.configure(text=tr("开始收档"), state="normal")
             self.ent_port.configure(state="normal")
-            self.ent_ip.configure(state="normal")
         self.btn_start_server.configure(state="normal")
         self.btn_serve.configure(state="normal")
         self.log("err", f"SPT 服务器已退出（退出码 {code}），未自动重启")

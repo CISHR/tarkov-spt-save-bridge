@@ -60,9 +60,11 @@ class ConfigAuthTest(unittest.TestCase):
         self.assertEqual(load_config(self.path).client_profile_dir, "")
 
     def test_fika_defaults_flag_round_trip(self) -> None:
-        cfg = Config(fika_defaults_applied=True)
+        cfg = Config(fika_defaults_applied=True, advertise_port="40000")
         save_config(cfg, self.path)
-        self.assertTrue(load_config(self.path).fika_defaults_applied)
+        loaded = load_config(self.path)
+        self.assertTrue(loaded.fika_defaults_applied)
+        self.assertEqual(loaded.advertise_port, "40000")
 
     def test_is_ephemeral_path(self) -> None:
         self.assertTrue(is_ephemeral_path(os.path.join(self._tmp.name, "client")))

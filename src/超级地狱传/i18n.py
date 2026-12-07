@@ -768,6 +768,29 @@ EN.update({
     "（FIKA 端口被占用，已改用默认端口）":
         " (FIKA port was busy; using the default port)",
     "FIKA 端口被占用，已改用默认端口 ": "FIKA port was busy; using the default port ",
+    "本地端口": "Local port",
+    "对外端口": "Public port",
+    "本机监听，由樱花等隧道转发；不需要公网可访问":
+        "Listens locally; forward it with a tunnel such as Sakura FRP. It does not need to be publicly reachable.",
+    "留空则用本地端口": "Blank uses the local port",
+    "本地端口必须是 1-65535 之间的数字。":
+        "The local port must be a number from 1 to 65535.",
+    "本地端口未能启动。请先关闭游戏与 SPT 服务器；若仍失败，请在高级设置中更换本地端口。":
+        "The local port could not start. Close the game and SPT server first; if it still fails, change the local port in Advanced.",
+    "对外端口必须是 1-65535 之间的数字；留空则使用本地端口。":
+        "The public port must be a number from 1 to 65535; leave it blank to use the local port.",
+    "没有可用的连接地址。请填写“对外地址”，或检查本地监听地址。":
+        "No usable connection address. Fill in the public address, or check the local listen address.",
+    "请填写“对外地址”，或检查本地监听地址是否是有效的 IPv4/IPv6 地址。":
+        "Fill in the public address, or check whether the local listen address is a valid IPv4/IPv6 address.",
+    "已从 FIKA 只读预填本地端口/对外地址：":
+        "Prefilled local port/public address from FIKA (read-only): ",
+    "已从 FIKA 配置预填本地端口/对外地址，可手动修改":
+        "Prefilled local port/public address from FIKA; you can still edit them.",
+    "（FIKA 本地端口被占用，已改用默认端口）":
+        " (FIKA local port was busy; using the default port)",
+    "FIKA 本地端口被占用，已改用默认端口 ":
+        "FIKA local port was busy; using the default port ",
 })
 
 _SHORT_PHRASES = {

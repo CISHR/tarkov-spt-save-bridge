@@ -66,6 +66,7 @@ class Config:
     listen_port: str = DEFAULT_PORT
     bind_host: str = DEFAULT_BIND
     advertise_host: str = ""
+    advertise_port: str = ""
     server_path: str = ""
     fika_defaults_applied: bool = False
 
@@ -113,6 +114,7 @@ def load_config(path: str | None = None) -> Config:
     cfg.listen_port = _get(parser, host_section, "listen_port", DEFAULT_PORT)
     cfg.bind_host = _get(parser, host_section, "bind_host", DEFAULT_BIND)
     cfg.advertise_host = _get(parser, host_section, "advertise_host", "")
+    cfg.advertise_port = _get(parser, host_section, "advertise_port", "")
     cfg.server_path = _get(parser, host_section, "server_path", "")
     cfg.fika_defaults_applied = _bool(
         _get(parser, host_section, "fika_defaults_applied", "0"), False
@@ -175,6 +177,7 @@ def save_config(cfg: Config, path: str | None = None) -> str:
         "listen_port": cfg.listen_port,
         "bind_host": cfg.bind_host,
         "advertise_host": cfg.advertise_host,
+        "advertise_port": cfg.advertise_port,
         "server_path": cfg.server_path,
         "fika_defaults_applied": int(cfg.fika_defaults_applied),
     })
