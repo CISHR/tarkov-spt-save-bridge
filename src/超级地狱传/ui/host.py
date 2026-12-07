@@ -183,14 +183,14 @@ class HostPanel(ttk.Frame):
 
         manual = ttk.Frame(self.advanced)
         manual.pack(fill="x", pady=(8, 0))
-        self.btn_receive = ttk.Button(manual, text="开始收档", width=10, command=self.toggle_receive)
+        self.btn_receive = ttk.Button(manual, text="开始收档", width=14, command=self.toggle_receive)
         self.btn_receive.pack(side="left")
         self.btn_start_server = ttk.Button(manual, text="启动服务器", width=13,
                                            command=self.start_server, state="disabled")
         self.btn_start_server.pack(side="left", padx=(8, 0))
         self.btn_serve = ttk.Button(manual, text="散场", width=8, command=self.serve, state="disabled")
         self.btn_serve.pack(side="left", padx=(8, 0))
-        ttk.Button(manual, text="打开备份", width=10, command=self._open_backups).pack(
+        ttk.Button(manual, text="打开备份", width=14, command=self._open_backups).pack(
             side="left", padx=(8, 0))
 
         self.btn_logs = ttk.Button(outer, text="显示日志 ▸", command=self._toggle_logs)
@@ -203,18 +203,18 @@ class HostPanel(ttk.Frame):
     def _toggle_advanced(self) -> None:
         if self.advanced.winfo_manager():
             self.advanced.pack_forget()
-            self.btn_advanced.configure(text="显示高级设置 ▸")
+            self.btn_advanced.configure(text=tr("显示高级设置 ▸"))
         else:
             self.advanced.pack(fill="x", pady=(8, 0))
-            self.btn_advanced.configure(text="收起高级设置 ▴")
+            self.btn_advanced.configure(text=tr("收起高级设置 ▴"))
 
     def _toggle_logs(self) -> None:
         if self.txt.winfo_manager():
             self.txt.pack_forget()
-            self.btn_logs.configure(text="显示日志 ▸")
+            self.btn_logs.configure(text=tr("显示日志 ▸"))
         else:
             self.txt.pack(fill="both", expand=True, pady=(6, 0))
-            self.btn_logs.configure(text="收起日志 ▾")
+            self.btn_logs.configure(text=tr("收起日志 ▾"))
 
     def _set_hint(self, text: str, color: str = "#4b5563") -> None:
         self.lbl_hint.configure(text=text, foreground=color)

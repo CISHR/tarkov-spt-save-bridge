@@ -145,9 +145,15 @@ class WelcomeDialog(_BaseDialog):
 
     def _center(self) -> None:
         self.update_idletasks()
-        x = max(0, (self.winfo_screenwidth() - self._width) // 2)
-        y = max(0, (self.winfo_screenheight() - self._height) // 2 - 24)
-        self.geometry(f"{self._width}x{self._height}+{x}+{y}")
+        # 固定高度会在高 DPI / 大字体 / 英文界面下裁掉底部按钮。
+        # 按内容实际需求放大，同时限制在屏幕可用区域内。
+        width = max(self._width, self.winfo_reqwidth())
+        height = max(self._height, self.winfo_reqheight())
+        width = min(width, max(200, self.winfo_screenwidth() - 32))
+        height = min(height, max(200, self.winfo_screenheight() - 96))
+        x = max(0, (self.winfo_screenwidth() - width) // 2)
+        y = max(0, (self.winfo_screenheight() - height) // 2 - 24)
+        self.geometry(f"{width}x{height}+{x}+{y}")
 
     def _choose(self, role: str) -> None:
         self.result = role

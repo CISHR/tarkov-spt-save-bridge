@@ -180,13 +180,13 @@ class ClientPanel(ttk.Frame):
         manual.pack(fill="x", pady=(8, 0))
         self.btn_test = ttk.Button(manual, text="仅测试连接", width=12, command=self.test_conn)
         self.btn_test.pack(side="left")
-        self.btn_upload = ttk.Button(manual, text="手动上传", width=12,
+        self.btn_upload = ttk.Button(manual, text="手动上传", width=14,
                                      command=self.upload, state="disabled")
         self.btn_upload.pack(side="left", padx=(8, 0))
-        self.btn_download = ttk.Button(manual, text="手动拉取", width=12,
+        self.btn_download = ttk.Button(manual, text="手动拉取", width=16,
                                        command=self.download, state="disabled")
         self.btn_download.pack(side="left", padx=(8, 0))
-        ttk.Button(manual, text="打开备份", width=10, command=self._open_backups).pack(
+        ttk.Button(manual, text="打开备份", width=14, command=self._open_backups).pack(
             side="left", padx=(8, 0))
 
         self.btn_logs = ttk.Button(outer, text="显示日志 ▸", command=self._toggle_logs)
@@ -201,19 +201,19 @@ class ClientPanel(ttk.Frame):
         self._advanced_open = not self._advanced_open
         if self._advanced_open:
             self.advanced.pack(fill="x", pady=(8, 0))
-            self.btn_advanced.configure(text="收起高级设置 ▴")
+            self.btn_advanced.configure(text=tr("收起高级设置 ▴"))
         else:
             self.advanced.pack_forget()
-            self.btn_advanced.configure(text="显示高级设置 ▸")
+            self.btn_advanced.configure(text=tr("显示高级设置 ▸"))
 
     def _toggle_logs(self) -> None:
         self._logs_open = not self._logs_open
         if self._logs_open:
             self.txt.pack(fill="both", expand=True, pady=(6, 0))
-            self.btn_logs.configure(text="收起日志 ▾")
+            self.btn_logs.configure(text=tr("收起日志 ▾"))
         else:
             self.txt.pack_forget()
-            self.btn_logs.configure(text="显示日志 ▸")
+            self.btn_logs.configure(text=tr("显示日志 ▸"))
 
     def _set_hint(self, text: str, color: str = "#4b5563") -> None:
         self.lbl_hint.configure(text=text, foreground=color)
@@ -225,7 +225,7 @@ class ClientPanel(ttk.Frame):
     def _apply_connection_text(self) -> None:
         info = parse_connection_text(self.var_paste.get(), self.var_port.get() or "64542")
         if info is None:
-            self._set_hint("未能识别地址。请将主机发送的完整连接信息粘贴到此处。", "#b45309")
+            self._set_hint(tr("未能识别地址。请将主机发送的完整连接信息粘贴到此处。"), "#b45309")
             return
         self.var_ip.set(info.host)
         self.var_port.set(info.port)
@@ -234,7 +234,7 @@ class ClientPanel(ttk.Frame):
             self.var_code.set(info.code)
             self._toggle_code()
         self.invalidate_ping()
-        self._set_hint(f"已识别主机 {info.host}:{info.port}。请点击下方主按钮继续。", "#15803d")
+        self._set_hint(tr(f"已识别主机 {info.host}:{info.port}。请点击下方主按钮继续。"), "#15803d")
         self.log("info", f"从粘贴内容识别连接：{info.host}:{info.port}")
         self.test_conn(silent=True)
 
@@ -389,6 +389,7 @@ class ClientPanel(ttk.Frame):
         button = getattr(self, "btn_primary", None)
         if button is None:
             return
+        self._sync_manual_buttons()
         if self._busy:
             button.configure(text=tr("正在传输…"), state="disabled")
             return
@@ -416,6 +417,17 @@ class ClientPanel(ttk.Frame):
                 button.configure(text=tr("拉取最新存档"), state="normal")
         else:
             button.configure(text=tr("等待主机就绪"), state="disabled")
+
+    def _sync_manual_buttons(self) -> None:
+        """手动按钮也遵守当前连接/选档状态，避免可点后弹警告。"""
+        if not hasattr(self, "btn_upload"):
+            return
+        upload_ok = not self._busy and self._can_upload() and self._selected() is not None
+        download_ok = not self._busy and self._can_download()
+        test_ok = not self._busy and not self._ping_inflight
+        self.btn_upload.configure(state="normal" if upload_ok else "disabled")
+        self.btn_download.configure(state="normal" if download_ok else "disabled")
+        self.btn_test.configure(state="normal" if test_ok else "disabled")
 
     def primary_action(self) -> None:
         if self._busy:

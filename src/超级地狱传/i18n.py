@@ -19,6 +19,8 @@ EN: dict[str, str] = {
     "选择角色 · 超级地狱传": "Choose Role · Super Hell Save Bridge",
     "选择本次使用的角色：开服端负责整场服务器，客户端用于加入他人服务器。":
         "Choose this session's role: Host runs the server; Client joins another host's server.",
+    "请选择本次使用的角色：开服端负责整场服务器，客户端用于加入他人服务器。":
+        "Choose this session's role: Host runs the server; Client joins another host's server.",
     "开服端": "Host",
     "客户端": "Client",
     "在本机开启服务器": "Run the server on this PC",
@@ -275,6 +277,10 @@ EN: dict[str, str] = {
         "make sure you have no solo progress to keep.",
     "拉取会覆盖本机同名存档；程序会先保留一份 .bak。":
         "This overwrites your local save with the same name; a .bak backup is kept first.",
+    "拉取会覆盖本机同名存档；程序会先留快照和 .bak。":
+        "This overwrites your local save with the same name; a snapshot and .bak are kept first.",
+    "本机档较新，未覆盖；主机档另存为 ":
+        "Local save is newer; it was not overwritten; host save stored as ",
     "本机存档": "Local save",
     "主机存档": "Host save",
     "（未读取到）": "(not readable)",
@@ -476,6 +482,9 @@ EN.update({
     "没认出地址。把主机发来的整段文字原样粘进来，不要只粘一半。":
         "Could not find an address. Paste the host's whole message, not just half of it.",
     "已识别主机 ": "Host found: ",
+    "。请点击下方主按钮继续。": ". Click the main button below to continue.",
+    "未能识别地址。请将主机发送的完整连接信息粘贴到此处。":
+        "Could not find an address. Paste the host's full connection details here.",
     "。点下面的大按钮即可。": ". Press the big button below.",
     "从粘贴内容识别连接：": "Connection parsed from pasted text: ",
     "连接信息变了，点大按钮重新连接":
@@ -536,7 +545,7 @@ EN.update({
     "尚未开始": "Not started",
     "请先选择存档": "Select a save first",
     "等待主机就绪": "Waiting for host",
-    "已上传 · 等待主机开服": "Uploaded · waiting for host to start the server",
+    "已上传 · 等待主机开服": "Uploaded · waiting for host",
     "上传本机存档": "Upload local save",
     "已拉取 · 可以进入游戏": "Downloaded · ready to play",
     "等待主机恢复…": "Waiting for host…",
@@ -555,6 +564,8 @@ EN.update({
     "已连接 · 主机正在收档，可以上传": "Connected · host is collecting; you can upload",
     "已连接 · 主机已散场，可以拉取": "Connected · host is serving; you can download",
     "已连接 · 等待主机就绪": "Connected · waiting for host",
+    "已连接；主机正在收档，可以上传": "Connected; host is collecting saves; you can upload",
+    "已连接；主机已散场，可以拉取": "Connected; host has finished the match; you can download",
     "主机已切换至回传模式，现在可以拉取":
         "Host switched to return mode; download is available now.",
     "主机已切换至收档模式，现在可以上传":
@@ -573,6 +584,8 @@ EN.update({
         "Upload failed. Click the main button to retry; if it still fails, ask the host to check the log.",
     "本机存档较新，主机存档已另存":
         "Your local save is newer; the host's save was stored separately",
+    "本机存档较新，主机存档已另存，未覆盖本机进度":
+        "Your local save is newer; the host's save was stored separately. Your progress was not overwritten.",
     "本机进度未被覆盖。主机存档已另存；如需使用，请在高级设置中手动处理。":
         "Your local progress was not overwritten. The host's save is stored separately; use Advanced if you need it.",
     "拉取成功 · 可以进入游戏": "Download complete · ready to play",
