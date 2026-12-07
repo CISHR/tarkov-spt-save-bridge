@@ -367,6 +367,8 @@ class ClientPanel(ttk.Frame):
             self.lbl_profile.configure(text=tr("尚未识别到存档文件" + (f"（跳过 {skipped} 个）" if skipped else "")))
         if skipped and labels:
             self.log("warn", f"有 {skipped} 个文件不是合法存档，已跳过")
+        if self._ready:
+            self._refresh_primary()
 
     def _profile_changed(self) -> None:
         item = self._profiles.get(self.var_profile.get())
@@ -374,6 +376,10 @@ class ClientPanel(ttk.Frame):
             self.lbl_profile.configure(
                 text=tr(f"玩家：{item.nickname or tr('未命名')} · ID：{item.profile_id} · {fmt_size(item.size)} · 最后修改 {item.mtime_text}")
             )
+        if self._ready:
+            # 选中档位后必须重算主按钮；否则先连接、后选目录时，
+            # 按钮会一直停留在“请先选择存档”的禁用状态。
+            self._refresh_primary()
 
     def _selected(self) -> ProfileInfo | None:
         return self._profiles.get(self.var_profile.get())
