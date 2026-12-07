@@ -9,6 +9,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
@@ -32,8 +33,11 @@ class HostPanel(ttk.Frame):
         self._server_proc: subprocess.Popen | None = None
         self._server_poll_job: str | None = None
         self._team: dict[str, str] = {}
+        self._downloaded: set[str] = set()
+        self._serve_stop_job: str | None = None
         self._mode = MODE_RECEIVE
         self._server_finished = False
+        self._last_server_exit_code: object | None = None
         # 网络线程只读这些普通字段，绝不直接访问 Tk 变量。
         self._profile_dir_snapshot = ""
         self._code_snapshot = ""
@@ -241,10 +245,45 @@ class HostPanel(ttk.Frame):
 
     def _reset_team(self) -> None:
         """开始新一轮收档时清空上一局的队伍列表。"""
+        self._cancel_serve_stop()
         self._team.clear()
+        self._downloaded.clear()
         for item in self.tree.get_children():
             self.tree.delete(item)
         self.lbl_team.configure(text=tr("已收 0 份"))
+
+    def _cancel_serve_stop(self) -> None:
+        job = self._serve_stop_job
+        self._serve_stop_job = None
+        if job is None:
+            return
+        try:
+            self.root.after_cancel(job)
+        except Exception:
+            pass
+
+    def _maybe_schedule_serve_stop(self) -> None:
+        """所有已登记队友都拉取过后，留 5 秒余量再自动停回传。"""
+        if self._mode != MODE_SERVE or not self.server.running:
+            return
+        if not self._team or self._serve_stop_job is not None:
+            return
+        if not set(self._team).issubset(self._downloaded):
+            return
+        self._set_hint(
+            tr("所有已登记队友都已拉取，回传将在 5 秒后自动停止。"),
+            "#15803d",
+        )
+        self._serve_stop_job = self.root.after(5000, self._auto_stop_serve)
+
+    def _auto_stop_serve(self) -> None:
+        self._serve_stop_job = None
+        if self._mode != MODE_SERVE or not self.server.running:
+            return
+        if not self._team or not set(self._team).issubset(self._downloaded):
+            return
+        self.stop_listen()
+        self.app.show_banner("所有队友已拉取，已自动停止回传", "ok")
 
     def primary_action(self) -> None:
         if self._server_running_by_us() or self._server_finished:
@@ -571,9 +610,11 @@ class HostPanel(ttk.Frame):
         else:
             self.start_listen()
 
-    def start_listen(self, *, serve: bool = False) -> None:
+    def start_listen(self, *, serve: bool = False, retries: int = 0) -> bool:
         if self.server.running:
-            return
+            return True
+        self._cancel_serve_stop()
+        self._downloaded.clear()
         self._mode = MODE_SERVE if serve else MODE_RECEIVE
         self._server_finished = False
         self._sync()
@@ -583,18 +624,18 @@ class HostPanel(ttk.Frame):
                 raise ValueError
         except ValueError:
             messagebox.showwarning("端口有误", "监听端口必须是 1-65535 之间的数字。")
-            return
+            return False
         directory = self.var_dir.get().strip().strip('"')
         if not directory or not os.path.isdir(directory):
             messagebox.showwarning("存档目录无效", "请先选择存在的 SPT profiles 目录。")
-            return
+            return False
         hit = winproc.server_running()
         if hit:
             self._set_status(tr(f"检测到 {hit} 仍在运行"), "#b91c1c", "bad")
             self._set_hint(tr("请先完全关闭游戏与 SPT 服务器，再点击主按钮。"), "#b91c1c")
-            return
+            return False
         if not self._preflight_profile_dir(directory, require_write=not serve):
-            return
+            return False
         bind = self.var_ip.get().strip() or "127.0.0.1"
         try:
             import ipaddress
@@ -604,29 +645,12 @@ class HostPanel(ttk.Frame):
                 "IP 有误",
                 "请输入有效的 IPv4 或 IPv6 地址，例如 127.0.0.1、0.0.0.0 或 ::。",
             )
-            return
+            return False
         # IP 栏允许填写端口转发 / 内网穿透工具提供的地址，或虚拟网卡地址：
         # 先按填写的地址 bind；只有 Windows 报 10049（地址不属于本机）时才回退到
         # 127.0.0.1。这样蓝盾虚拟网卡的地址能正常绑定，不会被误判成公网地址。
-        try:
-            self.server.start(port, bind)
-        except OSError as exc:
-            if bind not in ("0.0.0.0", "127.0.0.1") and (
-                getattr(exc, "winerror", None) == 10049 or getattr(exc, "errno", None) == 99
-            ):
-                self.log("warn", f"{bind} 不是本机地址，实际绑定 127.0.0.1；连接信息仍使用 {bind}")
-                bind = "127.0.0.1"
-                try:
-                    self.server.start(port, bind)
-                except Exception as retry_exc:
-                    self._show_listen_error(port, retry_exc)
-                    return
-            else:
-                self._show_listen_error(port, exc)
-                return
-        except Exception as exc:
-            self._show_listen_error(port, exc)
-            return
+        if not self._start_transfer_server(port, bind, retries=retries):
+            return False
         self.btn_receive.configure(text=tr("停止收档") if not serve else tr("停止回传"), state="normal")
         self.ent_port.configure(state="disabled")
         self.ent_ip.configure(state="disabled")
@@ -648,10 +672,56 @@ class HostPanel(ttk.Frame):
             save_config(self.cfg)
         except Exception:
             pass
+        return True
+
+    def _start_transfer_server(self, port: int, bind: str, *, retries: int = 0) -> bool:
+        """绑定监听；回传时若端口还在释放，短暂重试。"""
+        last_exc: Exception | None = None
+        for attempt in range(retries + 1):
+            try:
+                self.server.start(port, bind)
+                return True
+            except OSError as exc:
+                last_exc = exc
+                if attempt < retries and self._is_address_in_use(exc):
+                    self._set_status(tr("端口还在释放，正在重试回传…"), "#b45309", "warn")
+                    self._set_hint(
+                        tr("SPT 服务器可能还没完全退出，程序正在重试绑定回传端口。"),
+                        "#b45309",
+                    )
+                    self.update_idletasks()
+                    time.sleep(0.6)
+                    continue
+                if bind not in ("0.0.0.0", "127.0.0.1") and (
+                    getattr(exc, "winerror", None) == 10049
+                    or getattr(exc, "errno", None) == 99
+                ):
+                    self.log(
+                        "warn",
+                        f"{bind} 不是本机地址，实际绑定 127.0.0.1；连接信息仍使用 {bind}",
+                    )
+                    bind = "127.0.0.1"
+                    try:
+                        self.server.start(port, bind)
+                        return True
+                    except Exception as retry_exc:
+                        last_exc = retry_exc
+                break
+            except Exception as exc:
+                last_exc = exc
+                break
+        self._show_listen_error(port, last_exc or OSError("回传端口未能启动"))
+        return False
+
+    @staticmethod
+    def _is_address_in_use(exc: OSError) -> bool:
+        return getattr(exc, "winerror", None) == 10048 or getattr(exc, "errno", None) == 98
 
     def stop_listen(self) -> None:
         if not self.server.running:
             return
+        self._cancel_serve_stop()
+        self._downloaded.clear()
         port = self.server.port
         was_serve = self._mode == MODE_SERVE
         self.server.stop()
@@ -694,6 +764,8 @@ class HostPanel(ttk.Frame):
             return
         self._mode = MODE_RECEIVE
         self._server_finished = False
+        self._last_server_exit_code = None
+        self._cancel_serve_stop()
         if self.server.running:
             self.stop_listen()
         self._sync()
@@ -718,6 +790,12 @@ class HostPanel(ttk.Frame):
         self.app.show_banner("服务器已启动；对局结束后点击“散场并回传”，队友即可拉取存档", "ok")
 
     def serve(self) -> None:
+        if self.server.running and self.server.uploading:
+            self._set_hint(
+                tr("仍有队友存档正在上传，请等待上传完成后再散场。"),
+                "#b45309",
+            )
+            return
         if self._server_running_by_us():
             if not messagebox.askyesno(
                 "确认散场",
@@ -725,24 +803,40 @@ class HostPanel(ttk.Frame):
                 "请确认所有队友均已退出游戏。\n\n是否继续？",
             ):
                 return
+            self._set_hint(tr("正在关闭服务器并准备回传…"), "#b45309")
+            self.update_idletasks()
             self._stop_server_process()
         elif self._server_proc is not None:
             # 进程已经退出但轮询还没来得及处理：清掉陈旧句柄，避免进入
             # 回传模式后又被“服务器已退出”状态覆盖。
             self._stop_server_process()
+        if self._server_finished and self._last_server_exit_code not in (0, None):
+            if not messagebox.askyesno(
+                "服务器异常退出",
+                "服务器上次不是正常退出，最新存档可能没有完整写入。\n"
+                "建议先查看服务器日志并确认存档，再继续回传。\n\n仍要进入回传吗？",
+            ):
+                return
         hit = winproc.server_running()
         if hit:
             messagebox.showwarning(
                 "服务器还在运行",
-                f"检测到 {hit} 仍在运行。\n请先手动完全关闭服务器，再点击“散场”。",
+                f"检测到 {hit} 仍在运行。\n请先手动完全关闭服务器，再点击“散场并回传”。",
             )
             return
         if self.server.running:
             self.stop_listen()
         self._mode = MODE_SERVE
-        self.start_listen(serve=True)
-        if self.server.running:
-            self.app.show_banner("已进入散场回传模式，队友可以拉取存档", "ok")
+        if not self.start_listen(serve=True, retries=2):
+            self._server_finished = True
+            self._set_hint(
+                tr("回传没有启动成功。请确认 SPT 服务器已完全退出；若端口仍被占用，请稍后再点一次。"),
+                "#b91c1c",
+            )
+            self._refresh_primary()
+            self.app.show_banner("回传未启动；请检查服务器进程和端口", "warn")
+            return
+        self.app.show_banner("已进入散场回传模式，队友可以拉取存档", "ok")
 
     def _server_running_by_us(self) -> bool:
         proc = self._server_proc
@@ -800,9 +894,14 @@ class HostPanel(ttk.Frame):
         if not self._alive:
             return
         self._server_finished = True
+        self._last_server_exit_code = code
         self.lamp.set("bad")
-        self.lbl_status.configure(
-            text=tr(f"服务器已退出（代码 {code}）· 可重新启动或散场"), foreground="#b91c1c")
+        if code in (0, None):
+            self.lbl_status.configure(
+                text=tr(f"服务器已退出（代码 {code}）· 可重新启动或散场"), foreground="#b91c1c")
+        else:
+            self.lbl_status.configure(
+                text=tr(f"服务器异常退出（代码 {code}）· 请先检查日志"), foreground="#b91c1c")
         if not self.server.running:
             self.btn_receive.configure(text=tr("开始收档"), state="normal")
             self.ent_port.configure(state="normal")
@@ -811,29 +910,58 @@ class HostPanel(ttk.Frame):
         self.btn_serve.configure(state="normal")
         self.log("err", f"SPT 服务器已退出（退出码 {code}），未自动重启")
         self._refresh_primary()
-        self.app.show_banner("服务器已退出；可重新启动，或点击“散场”让队友拉取存档", "warn")
+        if code in (0, None):
+            self.app.show_banner("服务器已退出；可重新启动，或点击“散场”让队友拉取存档", "warn")
+        else:
+            self.app.show_banner(
+                "服务器异常退出；请先确认存档，再点击“散场并回传”", "warn")
 
     def _stop_server_process(self) -> None:
         self._cancel_server_poll()
         proc = self._server_proc
         self._server_proc = None
-        if proc is None or proc.poll() is not None:
+        if proc is None:
+            return
+        try:
+            code = proc.poll()
+        except Exception:
+            code = None
+        if code is not None:
+            self._server_finished = True
+            self._last_server_exit_code = code
             return
         try:
             if os.name == "nt":
-                subprocess.run(
-                    ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                )
+                # 先尝试正常关闭，让 SPT 有机会写完存档；无响应再强制结束。
+                try:
+                    subprocess.run(
+                        ["taskkill", "/PID", str(proc.pid), "/T"],
+                        capture_output=True,
+                        text=True,
+                        timeout=4,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    pass
+                except Exception:
+                    pass
+                if proc.poll() is None:
+                    subprocess.run(
+                        ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+                    proc.wait(timeout=5)
             else:
                 proc.terminate()
                 proc.wait(timeout=8)
         except Exception:
             try:
                 proc.kill()
+                proc.wait(timeout=3)
             except Exception:
                 pass
 
@@ -894,7 +1022,9 @@ class HostPanel(ttk.Frame):
             self.lbl_team.configure(text=tr(f"已收 {count} 份"))
             self.app.show_banner(f"已收 {nick}，等待其他队友或启动服务器", "ok")
         else:
+            self._downloaded.add(pid)
             self.app.show_banner(f"已回传 {nick}，可以关闭程序", "ok")
+            self._maybe_schedule_serve_stop()
 
     def _nickname(self, pid: str) -> str:
         try:

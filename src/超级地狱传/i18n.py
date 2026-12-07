@@ -612,6 +612,31 @@ EN.update({
         "The server is running. Let teammates join; click the main button above to wrap up after the match.",
     "服务器已启动；对局结束后点击“散场并回传”，队友即可拉取存档":
         "Server started. Click Wrap up & serve after the match so teammates can download.",
+    "仍有队友存档正在上传，请等待上传完成后再散场。":
+        "A teammate's save is still uploading; wait for it to finish before wrapping up.",
+    "正在关闭服务器并准备回传…":
+        "Closing the server and preparing return mode…",
+    "回传没有启动成功。请确认 SPT 服务器已完全退出；若端口仍被占用，请稍后再点一次。":
+        "Return mode did not start. Make sure the SPT server has fully exited; if the port is still busy, click again in a moment.",
+    "端口还在释放，正在重试回传…":
+        "The port is still being released; retrying return mode…",
+    "SPT 服务器可能还没完全退出，程序正在重试绑定回传端口。":
+        "The SPT server may still be shutting down; retrying the return port.",
+    "所有已登记队友都已拉取，回传将在 5 秒后自动停止。":
+        "All registered teammates have downloaded; return mode will stop automatically in 5 seconds.",
+    "所有队友已拉取，已自动停止回传":
+        "All teammates downloaded; return mode stopped automatically.",
+    "服务器异常退出（代码 ": "Server exited abnormally (code ",
+    "）· 请先检查日志": ") · check the log first",
+    "服务器异常退出；请先确认存档，再点击“散场并回传”":
+        "The server exited abnormally. Check the saves before clicking Wrap up & serve.",
+    "服务器异常退出":
+        "Server exited abnormally",
+    "服务器上次不是正常退出，最新存档可能没有完整写入。\n建议先查看服务器日志并确认存档，再继续回传。\n\n仍要进入回传吗？":
+        "The server did not exit normally; the latest save may not be complete.\n"
+        "Check the server log and saves before serving them.\n\nContinue anyway?",
+    "回传未启动；请检查服务器进程和端口":
+        "Return mode did not start; check the server process and port.",
     " 仍在运行": " is still running",
     "已进入散场回传模式，队友可以拉取存档":
         "Return mode is active; teammates can download.",
@@ -621,6 +646,8 @@ EN.update({
     "已接收 0 份": "0 saves received",
     "请先手动完全关闭服务器，再点击“散场”。":
         "Close the server manually before clicking Wrap up.",
+    "请先手动完全关闭服务器，再点击“散场并回传”。":
+        "Close the server manually before clicking Wrap up & serve.",
     "仍有队友存档正在接收，请等待接收完成后再启动服务器。":
         "A teammate's save is still being received; wait for it to finish before starting the server.",
     "仍有队友存档正在上传，请等待上传完成后再启动服务器。":
