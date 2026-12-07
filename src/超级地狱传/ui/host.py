@@ -87,12 +87,17 @@ class HostPanel(ttk.Frame):
 
         conn_box = ttk.LabelFrame(hero, text=" 连接信息（发给队友） ", padding=8)
         conn_box.pack(fill="x", pady=(12, 0))
+        self.var_auth = tk.BooleanVar(value=False)
         self.var_conn = tk.StringVar()
         self.lbl_conn = ttk.Label(
             conn_box, textvariable=self.var_conn, foreground="#111827",
             justify="left", wraplength=640,
         )
         self.lbl_conn.pack(side="left", fill="x", expand=True)
+        self.sw_auth = ToggleSwitch(
+            conn_box, text="使用连接码", variable=self.var_auth, command=self._toggle_auth
+        )
+        self.sw_auth.pack(side="right", padx=(10, 0))
         ttk.Button(conn_box, text="复制连接信息", width=13,
                    command=self._copy_connection).pack(side="left", padx=(8, 0))
 
@@ -151,14 +156,9 @@ class HostPanel(ttk.Frame):
 
         row3 = ttk.Frame(box)
         row3.pack(fill="x", pady=(8, 0))
-        row3.columnconfigure(1, weight=1)
-        row3.rowconfigure(0, minsize=32)
-        self.var_auth = tk.BooleanVar(value=True)
-        self.sw_auth = ToggleSwitch(row3, text="使用连接码", variable=self.var_auth,
-                                    command=self._toggle_auth)
-        self.sw_auth.grid(row=0, column=0, sticky="w")
+        row3.columnconfigure(0, weight=1)
         self.code_row = ttk.Frame(row3)
-        self.code_row.grid(row=0, column=1, sticky="w", padx=(12, 0))
+        self.code_row.grid(row=0, column=0, sticky="w")
         self.code_inner = ttk.Frame(self.code_row)
         self.code_inner.pack(side="left", anchor="w")
         ttk.Label(self.code_inner, text="连接码").pack(side="left")
@@ -269,8 +269,9 @@ class HostPanel(ttk.Frame):
         self.var_dir.set(cfg.host_profile_dir)
         self.var_port.set(cfg.listen_port)
         self.var_ip.set(cfg.bind_host or "127.0.0.1")
-        self.var_advertise.set(cfg.advertise_host)
+        # 先恢复连接码开关，再恢复对外地址；后者的 trace 会触发 _sync()。
         self.var_auth.set(cfg.auth_enabled)
+        self.var_advertise.set(cfg.advertise_host)
         if cfg.auth_enabled and not cfg.connect_code:
             ensure_host_code(cfg)
             try:

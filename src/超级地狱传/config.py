@@ -54,10 +54,10 @@ class Config:
     server_ip: str = DEFAULT_BIND
     server_port: str = DEFAULT_PORT
     launcher_path: str = ""
-    client_auth_enabled: bool = True
+    client_auth_enabled: bool = False
 
     connect_code: str = ""
-    auth_enabled: bool = True
+    auth_enabled: bool = False
 
 
 def _get(parser: configparser.ConfigParser, section: str, key: str, default: str = "") -> str:
@@ -99,10 +99,10 @@ def load_config(path: str | None = None) -> Config:
     cfg.server_ip = _get(parser, "client", "server_ip", DEFAULT_BIND)
     cfg.server_port = _get(parser, "client", "server_port", DEFAULT_PORT)
     cfg.launcher_path = _get(parser, "client", "launcher_path", "")
-    cfg.client_auth_enabled = _bool(_get(parser, "client", "use_connect_code", "1"), True)
+    cfg.client_auth_enabled = _bool(_get(parser, "client", "use_connect_code", "0"), False)
 
     cfg.connect_code = _get(parser, "security", "connect_code", "")
-    cfg.auth_enabled = _bool(_get(parser, "security", "auth_enabled", "1"), True)
+    cfg.auth_enabled = _bool(_get(parser, "security", "auth_enabled", "0"), False)
 
     # 旧版没有 [app] role：按存在的旧段落推断一次
     if not cfg.role:

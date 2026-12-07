@@ -151,7 +151,7 @@ class ClientPanel(ttk.Frame):
         row4.pack(fill="x", pady=(8, 0))
         row4.columnconfigure(1, weight=1)
         row4.rowconfigure(0, minsize=32)
-        self.var_use_code = tk.BooleanVar(value=True)
+        self.var_use_code = tk.BooleanVar(value=False)
         self.sw_code = ToggleSwitch(row4, text="使用连接码", variable=self.var_use_code,
                                     command=self._toggle_code)
         self.sw_code.grid(row=0, column=0, sticky="w")
