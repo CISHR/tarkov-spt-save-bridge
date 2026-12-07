@@ -6,6 +6,7 @@ from __future__ import annotations
 import configparser
 import os
 import sys
+import tempfile
 from dataclasses import dataclass
 
 from .i18n import BUILD_LANG
@@ -40,6 +41,23 @@ def config_path() -> str:
     return os.path.join(appdata_dir(), CONFIG_FILE)
 
 
+def is_ephemeral_path(path: str) -> bool:
+    """判断路径是否位于系统临时目录。
+
+    存档目录是长期配置，不应保存到 Temp。UI 自动化或测试夹具
+    如果误用了真实配置，下一次启动仍会读到临时目录；这里统一忽略。
+    """
+    value = (path or "").strip().strip('"')
+    if not value:
+        return False
+    try:
+        target = os.path.normcase(os.path.realpath(value))
+        temporary = os.path.normcase(os.path.realpath(tempfile.gettempdir()))
+        return os.path.commonpath((target, temporary)) == temporary
+    except (OSError, ValueError):
+        return False
+
+
 @dataclass
 class Config:
     role: str = ""
@@ -51,6 +69,7 @@ class Config:
     server_path: str = ""
 
     client_profile_dir: str = ""
+    client_profile_dir_ignored: bool = False
     server_ip: str = DEFAULT_BIND
     server_port: str = DEFAULT_PORT
     launcher_path: str = ""
@@ -95,7 +114,12 @@ def load_config(path: str | None = None) -> Config:
     cfg.advertise_host = _get(parser, host_section, "advertise_host", "")
     cfg.server_path = _get(parser, host_section, "server_path", "")
 
-    cfg.client_profile_dir = _get(parser, "client", "profile_dir", "")
+    client_profile_dir = _get(parser, "client", "profile_dir", "")
+    if is_ephemeral_path(client_profile_dir):
+        cfg.client_profile_dir = ""
+        cfg.client_profile_dir_ignored = True
+    else:
+        cfg.client_profile_dir = client_profile_dir
     cfg.server_ip = _get(parser, "client", "server_ip", DEFAULT_BIND)
     cfg.server_port = _get(parser, "client", "server_port", DEFAULT_PORT)
     cfg.launcher_path = _get(parser, "client", "launcher_path", "")
@@ -150,7 +174,7 @@ def save_config(cfg: Config, path: str | None = None) -> str:
         "server_path": cfg.server_path,
     })
     _set(parser, "client", {
-        "profile_dir": cfg.client_profile_dir,
+        "profile_dir": "" if is_ephemeral_path(cfg.client_profile_dir) else cfg.client_profile_dir,
         "server_ip": cfg.server_ip,
         "server_port": cfg.server_port,
         "launcher_path": cfg.launcher_path,

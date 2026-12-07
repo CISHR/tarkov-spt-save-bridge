@@ -253,6 +253,13 @@ class ClientPanel(ttk.Frame):
                 self.var_dir.set(guessed)
                 cfg.client_profile_dir = guessed
                 self.log("info", f"自动找到存档目录：{guessed}")
+        if cfg.client_profile_dir_ignored:
+            cfg.client_profile_dir_ignored = False
+            if not self.var_dir.get().strip():
+                self._set_hint(
+                    tr("检测到临时测试目录，已忽略；请选择实际的 SPT 存档目录。"),
+                    "#b45309",
+                )
         self._toggle_code()
         self.refresh_profiles()
         self._ready = True

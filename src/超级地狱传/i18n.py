@@ -641,6 +641,8 @@ EN.update({
         "The two sides use different versions. Use the same version the host provided.",
     "未找到存档目录。请打开“高级设置”重新选择 profiles 文件夹。":
         "Save folder not found. Open Advanced and choose the profiles folder again.",
+    "检测到临时测试目录，已忽略；请选择实际的 SPT 存档目录。":
+        "A temporary test folder was ignored. Choose your actual SPT save folder.",
     "未找到存档。请先进入一次游戏再退出，然后点击“刷新”。":
         "No save found. Start the game once, exit, then click Refresh.",
     "文件校验失败，本机原有存档未被修改。请重试。":
