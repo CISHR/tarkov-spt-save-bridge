@@ -63,11 +63,15 @@ class ClientPanel(ttk.Frame):
         hero = ttk.LabelFrame(outer, text=" 一键联机 ", padding=14)
         hero.pack(fill="x")
 
-        self.lbl_hint = ttk.Label(
+        self.lbl_hint = tk.Label(
             hero,
+            background="#f0f0f0",
+            anchor="w",
             text="请选择本机存档，然后点击下方主按钮。程序将根据主机状态自动执行上传或拉取。",
             foreground="#4b5563",
             wraplength=680,
+            height=2,
+            justify="left",
         )
         self.lbl_hint.pack(anchor="w", pady=(0, 10))
 
@@ -112,7 +116,7 @@ class ClientPanel(ttk.Frame):
         ).pack(side="left", padx=(8, 0))
 
         self.btn_advanced = ttk.Button(
-            outer, text="显示高级设置 ▸", command=self._toggle_advanced
+            outer, text="显示高级设置 ▸", width=16, command=self._toggle_advanced
         )
         self.btn_advanced.pack(anchor="w", pady=(10, 0))
 

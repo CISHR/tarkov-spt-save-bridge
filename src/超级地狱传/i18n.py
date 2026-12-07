@@ -586,25 +586,6 @@ EN.update({
         "The listen port could not start. Close the game and SPT server first; if it still fails, change the port in Advanced.",
     "请先完全关闭游戏与 SPT 服务器，再点击主按钮。":
         "Close the game and SPT server completely, then click the main button.",
-    "FIKA 网络配置已自动同步；队友进入大厅后应可正常进入战局。":
-        "FIKA network settings were synced automatically; teammates should be able to enter the raid after joining the lobby.",
-    "FIKA 配置不一致": "FIKA configuration differs",
-    "当前 FIKA 配置：": "Current FIKA configuration: ",
-    "本次连接信息：": "This session's connection: ",
-    "是否让本程序修改 FIKA 配置？": "Let this app update the FIKA configuration?",
-    "修改前会自动备份，只改 backendIp 和 backendPort，其余字段不变。":
-        "A backup is made first. Only backendIp and backendPort are changed; all other fields stay untouched.",
-    "选择「否」将保持客户原有配置，只启动存档摆渡。":
-        "Choose No to keep the existing configuration and start only the save bridge.",
-    "FIKA 网络配置已同步；队友进入大厅后应可正常进入战局。":
-        "FIKA network settings were synced; teammates should be able to enter the raid after joining the lobby.",
-    "FIKA 后端地址已同步为 ": "FIKA backend address synced to ",
-    "已保持 FIKA 配置不变（未获授权修改）":
-        "Kept the existing FIKA configuration (no permission to modify).",
-    "FIKA 配置未能检查：": "Could not inspect the FIKA configuration: ",
-    "FIKA 配置未能同步：": "Could not sync the FIKA configuration: ",
-    "检查 FIKA 配置失败：": "Failed to inspect the FIKA configuration: ",
-    "（备份 ": " (backup ",
     "服务器运行中 · 对局结束后点击“散场并回传”":
         "Server running · click Wrap up & serve after the match",
     "服务器已启动。请让队友进入游戏；对局结束后点击上方主按钮完成散场。":
@@ -720,8 +701,6 @@ EN.update({
         "Host is starting the server or offline; it will recover automatically after the match.",
     "主机暂时离线（可能正在开服）；程序会继续自动重试":
         "Host is temporarily offline (probably starting the server); retrying automatically.",
-    "FIKA 网络配置已自动同步；队友进大厅后应该能正常进战局。":
-        "FIKA network settings were synced automatically; teammates should be able to enter the raid.",
 })
 
 _SHORT_PHRASES = {

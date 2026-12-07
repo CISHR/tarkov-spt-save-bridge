@@ -14,7 +14,6 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from 超级地狱传.protocol import ProtocolError, recv_frame  # noqa: E402
-from 超级地狱传.fika import inspect_fika_backend, sync_fika_backend  # noqa: E402
 from 超级地狱传.transfer import (  # noqa: E402
     MODE_RECEIVE,
     MODE_SERVE,
@@ -238,55 +237,6 @@ class TransferTest(unittest.TestCase):
                           confirm_meta=lambda meta: True)
         self.assertFalse(result.ok)
         self.assertEqual(result.code, "BAD_NAME")
-
-    def test_sync_fika_backend_with_backup(self) -> None:
-        runtime = os.path.join(self.tmp, "SPT_Runtime")
-        fika_dir = os.path.join(
-            runtime, "user", "mods", "fika-server", "assets", "configs"
-        )
-        os.makedirs(fika_dir)
-        path = os.path.join(fika_dir, "fika.jsonc")
-        original = (
-            "{\n"
-            "  // keep this comment\n"
-            '  "backendIp": "183.131.59.250",\n'
-            '  "backendPort": 64542\n'
-            "}\n"
-        )
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(original)
-        result = sync_fika_backend(
-            os.path.join(runtime, "SPT.Server.exe"), "", "112.17.30.188", 64542
-        )
-        self.assertEqual(result.status, "fixed")
-        self.assertTrue(os.path.isfile(result.backup))
-        with open(path, "r", encoding="utf-8") as f:
-            text = f.read()
-        self.assertIn('"backendIp": "112.17.30.188"', text)
-        self.assertIn("// keep this comment", text)
-
-    def test_sync_fika_skips_local_bind(self) -> None:
-        result = sync_fika_backend("", "", "127.0.0.1", 64542)
-        self.assertEqual(result.status, "skipped")
-
-    def test_inspect_fika_does_not_write(self) -> None:
-        runtime = os.path.join(self.tmp, "SPT_Runtime")
-        fika_dir = os.path.join(
-            runtime, "user", "mods", "fika-server", "assets", "configs"
-        )
-        os.makedirs(fika_dir)
-        path = os.path.join(fika_dir, "fika.jsonc")
-        original = '{\n  "backendIp": "183.131.59.250",\n  "backendPort": 64542\n}\n'
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(original)
-        result = inspect_fika_backend(
-            os.path.join(runtime, "SPT.Server.exe"), "", "112.17.30.188", 64542
-        )
-        self.assertEqual(result.status, "mismatch")
-        self.assertEqual(result.old_ip, "183.131.59.250")
-        self.assertEqual(result.new_ip, "112.17.30.188")
-        with open(path, "r", encoding="utf-8") as f:
-            self.assertEqual(f.read(), original)
 
 
 if __name__ == "__main__":

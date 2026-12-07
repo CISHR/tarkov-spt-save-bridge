@@ -108,6 +108,9 @@ class ScrollFrame(ttk.Frame):
                                 yscrollincrement=16)
         self.vbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=self.vbar.set)
+        # 滚动条用 place 浮在画布右侧，不占用布局宽度；始终预留一条窄槽，
+        # 这样“显示高级设置”导致滚动条出现/消失时，主界面不会横向跳一下。
+        self._gutter = 18
         self.canvas.pack(side="left", fill="both", expand=True)
         self.inner = ttk.Frame(self.canvas)
         self._window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
@@ -121,16 +124,16 @@ class ScrollFrame(ttk.Frame):
         self._sync_bar()
 
     def _on_canvas(self, event) -> None:
-        self.canvas.itemconfigure(self._window, width=event.width)
+        self.canvas.itemconfigure(self._window, width=max(1, event.width - self._gutter))
         self._sync_bar()
 
     def _sync_bar(self) -> None:
         needed = self.inner.winfo_reqheight() > self.canvas.winfo_height() + 2
         if needed and not self._bar_visible:
-            self.vbar.pack(side="right", fill="y")
+            self.vbar.place(relx=1.0, y=0, rely=0, relheight=1.0, anchor="ne")
             self._bar_visible = True
         elif not needed and self._bar_visible:
-            self.vbar.pack_forget()
+            self.vbar.place_forget()
             self._bar_visible = False
             self.canvas.yview_moveto(0)
 

@@ -14,7 +14,6 @@ from tkinter import filedialog, messagebox, ttk
 
 from .. import winproc
 from ..config import Config, ensure_host_code, save_config
-from ..fika import inspect_fika_backend, sync_fika_backend
 from ..i18n import tr
 from ..profiles import read_profile
 from ..transfer import MODE_RECEIVE, MODE_SERVE, TransferServer
@@ -60,11 +59,15 @@ class HostPanel(ttk.Frame):
 
         hero = ttk.LabelFrame(outer, text=" 一键开服 ", padding=14)
         hero.pack(fill="x")
-        self.lbl_hint = ttk.Label(
+        self.lbl_hint = tk.Label(
             hero,
+            background="#f0f0f0",
+            anchor="w",
             text="请点击下方主按钮开始收档；待队友上传完成后，再次点击该按钮启动服务器。",
             foreground="#4b5563",
             wraplength=680,
+            height=2,
+            justify="left",
         )
         self.lbl_hint.pack(anchor="w", pady=(0, 10))
 
@@ -110,7 +113,7 @@ class HostPanel(ttk.Frame):
         self.tree.pack(fill="x", pady=(4, 0))
 
         self.btn_advanced = ttk.Button(
-            outer, text="显示高级设置 ▸", command=self._toggle_advanced
+            outer, text="显示高级设置 ▸", width=16, command=self._toggle_advanced
         )
         self.btn_advanced.pack(anchor="w", pady=(10, 0))
 
@@ -578,34 +581,6 @@ class HostPanel(ttk.Frame):
         except Exception:
             pass
 
-    def _check_fika_before_server(self, server_path: str, profile_dir: str,
-                                  bind: str, port: int) -> None:
-        """启动 SPT 前只读检查 FIKA；只有用户确认才写配置。"""
-        try:
-            checked = inspect_fika_backend(server_path, profile_dir, bind, port)
-            if checked.status == "mismatch":
-                prompt = (
-                    tr("当前 FIKA 配置：") + f"{checked.old_ip}:{checked.old_port}\n"
-                    + tr("本次连接信息：") + f"{checked.new_ip}:{checked.new_port}\n\n"
-                    + tr("是否让本程序修改 FIKA 配置？") + "\n"
-                    + tr("修改前会自动备份，只改 backendIp 和 backendPort，其余字段不变。") + "\n"
-                    + tr("选择「否」将保持客户原有配置，只启动存档摆渡。")
-                )
-                if messagebox.askyesno(tr("FIKA 配置不一致"), prompt, default=messagebox.NO):
-                    fixed = sync_fika_backend(server_path, profile_dir, bind, port)
-                    if fixed.status == "fixed":
-                        self.log("ok", f"FIKA 后端地址已同步为 {fixed.new_ip}:{fixed.new_port}（备份 {os.path.basename(fixed.backup)}）")
-                        self._set_hint(tr("FIKA 网络配置已同步；队友进入大厅后应可正常进入战局。"), "#15803d")
-                    elif fixed.status == "error":
-                        self.log("warn", f"FIKA 配置未能同步：{fixed.status}")
-                else:
-                    self.log("info", "已保持 FIKA 配置不变（未获授权修改）")
-            elif checked.status in ("error", "no_fields"):
-                self.log("warn", f"FIKA 配置未能检查：{checked.status}")
-        except Exception as exc:
-            # 修 FIKA 失败不能挡住存档摆渡本身。
-            self.log("warn", f"检查 FIKA 配置失败：{exc}")
-
     def stop_listen(self) -> None:
         if not self.server.running:
             return
@@ -649,13 +624,6 @@ class HostPanel(ttk.Frame):
         if hit:
             messagebox.showinfo("服务器已在运行", f"检测到 {hit}，不需要重复启动。")
             return
-        if self.server.running:
-            try:
-                listen_port = self.server.port or int(self.var_port.get().strip())
-            except ValueError:
-                listen_port = 0
-            listen_bind = self.server.bind_host or self.var_ip.get().strip() or "127.0.0.1"
-            self._check_fika_before_server(path, profile_dir, listen_bind, listen_port)
         self._mode = MODE_RECEIVE
         self._server_finished = False
         if self.server.running:
