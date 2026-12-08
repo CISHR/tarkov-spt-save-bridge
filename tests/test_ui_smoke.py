@@ -15,12 +15,25 @@ try:
 except ImportError:  # pragma: no cover - 取决于运行环境
     tk = None
 
+# 仅 import 成功不代表有可用显示：CI 的无桌面会话里 Tk() 会抛 TclError。
+# 真正建一次窗口再销毁，确认显示可用才跑冒烟测试。
+_display_ok = False
 if tk is not None:
+    try:
+        _probe = tk.Tk()
+        _probe.withdraw()
+        _probe.update()
+        _probe.destroy()
+        _display_ok = True
+    except Exception:
+        _display_ok = False
+
+if _display_ok:
     from 超级地狱传.ui.app import App
     from 超级地狱传.ui.dialogs import WelcomeDialog
 
 
-@unittest.skipIf(tk is None, "tkinter 不可用，跳过 UI 冒烟")
+@unittest.skipIf(not _display_ok, "tkinter 或显示不可用，跳过 UI 冒烟")
 class UiSmokeTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
