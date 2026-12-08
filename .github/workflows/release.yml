@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  release:
     runs-on: windows-latest
 
     steps:
@@ -20,34 +20,47 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: 安装 PyInstaller
-        run: python -m pip install --upgrade pip pyinstaller
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pyinstaller pytest
 
-      - name: 构建单文件 exe
+      - name: 单元测试
+        run: python -m pytest -q
+
+      - name: 构建中英文单文件 exe
         shell: pwsh
-        run: ./build.ps1 -Python python
+        run: ./build.ps1 -Python python -Language all
 
       - name: 生成校验文件
         shell: pwsh
         run: |
-          $exe = "dist\超级地狱传.exe"
-          $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-          "$hash  超级地狱传.exe" | Out-File -Encoding utf8NoBOM "dist\SHA256SUMS.txt"
-          Get-Content "dist\SHA256SUMS.txt"
+          foreach ($lang in @("zh", "en")) {
+            $dir = Join-Path "dist" $lang
+            $exe = Get-ChildItem -LiteralPath $dir -Filter "*.exe" | Select-Object -First 1
+            if (-not $exe) { throw "缺少 $lang 构建产物" }
+            $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
+            "$hash  $($exe.Name)" | Out-File -Encoding utf8NoBOM (Join-Path $dir "SHA256SUMS.txt")
+            Get-Content (Join-Path $dir "SHA256SUMS.txt")
+          }
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
           name: super-hell-save-bridge-windows
           path: |
-            dist/超级地狱传.exe
-            dist/SHA256SUMS.txt
+            dist/zh/*.exe
+            dist/zh/SHA256SUMS.txt
+            dist/en/*.exe
+            dist/en/SHA256SUMS.txt
 
       - name: 发布 Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/超级地狱传.exe
-            dist/SHA256SUMS.txt
+            dist/zh/*.exe
+            dist/zh/SHA256SUMS.txt
+            dist/en/*.exe
+            dist/en/SHA256SUMS.txt
           generate_release_notes: true

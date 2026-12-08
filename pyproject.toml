@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "super-hell-save-bridge"
-version = "0.2.0"
+version = "1.0.0"
 description = "逃离塔科夫 SPT/FIKA 联机存档摆渡：单 exe、双角色、双向同步"
 readme = "README.md"
 requires-python = ">=3.10"
