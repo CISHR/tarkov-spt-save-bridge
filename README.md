@@ -256,10 +256,15 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Python "C:\Python314\
 
 > 注意：Windows PowerShell 5.1 下 `build.ps1` 会因 `-LiteralPath` 配 `-Include` 的兼容问题误删 staging 里的 `.py` 文件，导致构建失败。请用 PowerShell 7（`pwsh`），并显式传入带 PyInstaller 与 tkinter 的 Python 路径。
 
-产物：
+本地产物：
 
 - 中文版：`dist\zh\超级地狱传.exe`
 - 英文版：`dist\en\Super-Hell-Save-Bridge.exe`
+
+GitHub Release 中统一用英文名发布，并附一份合并的 `SHA256SUMS.txt`：
+
+- `Super-Hell-Save-Bridge-ZH.exe`（中文界面）
+- `Super-Hell-Save-Bridge-EN.exe`（英文界面）
 
 两个版本界面、数据目录和 exe 完全分开：中文版配置在 `%APPDATA%\超级地狱传`，英文版配置在 `%APPDATA%\Super Hell Save Bridge`。构建脚本只把运行所需的 `src` 与 `assets` 复制到临时 staging，不带 `tests`、`docs`、`.git` 或本地配置，并在构建期写入 `i18n.py` 的 `BUILD_LANG`；工作区源码仍保持中文默认值。
 

@@ -33,35 +33,38 @@ jobs:
         shell: pwsh
         run: ./build.ps1 -Python python -Language all
 
-      - name: 生成校验文件
+      - name: 整理发布产物与校验文件
         shell: pwsh
         run: |
+          $release = Join-Path "dist" "release"
+          New-Item -ItemType Directory -Path $release -Force | Out-Null
+          $names = @{ zh = "Super-Hell-Save-Bridge-ZH.exe"; en = "Super-Hell-Save-Bridge-EN.exe" }
+          $lines = @()
           foreach ($lang in @("zh", "en")) {
             $dir = Join-Path "dist" $lang
             $exe = Get-ChildItem -LiteralPath $dir -Filter "*.exe" | Select-Object -First 1
             if (-not $exe) { throw "缺少 $lang 构建产物" }
-            $hash = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
-            "$hash  $($exe.Name)" | Out-File -Encoding utf8NoBOM (Join-Path $dir "SHA256SUMS.txt")
-            Get-Content (Join-Path $dir "SHA256SUMS.txt")
+            $target = Join-Path $release $names[$lang]
+            Copy-Item -LiteralPath $exe.FullName -Destination $target -Force
+            $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash
+            $lines += "$hash  $($names[$lang])"
           }
+          $lines | Out-File -Encoding utf8NoBOM (Join-Path $release "SHA256SUMS.txt")
+          Get-Content (Join-Path $release "SHA256SUMS.txt")
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
           name: super-hell-save-bridge-windows
           path: |
-            dist/zh/*.exe
-            dist/zh/SHA256SUMS.txt
-            dist/en/*.exe
-            dist/en/SHA256SUMS.txt
+            dist/release/*.exe
+            dist/release/SHA256SUMS.txt
 
       - name: 发布 Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/zh/*.exe
-            dist/zh/SHA256SUMS.txt
-            dist/en/*.exe
-            dist/en/SHA256SUMS.txt
+            dist/release/*.exe
+            dist/release/SHA256SUMS.txt
           generate_release_notes: true
