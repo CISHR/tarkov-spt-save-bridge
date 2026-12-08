@@ -2,7 +2,7 @@
 
 **逃离塔科夫 SPT / FIKA 联机存档摆渡工具 · 一个 exe，开服端 / 客户端两种角色**
 
-开局前，客户端把自己的存档传给主机；散场后，再从主机把联机进度拉回本机。程序只搬运 `user\profiles` 下的 JSON 存档，不注入游戏、不碰游戏内存；**不读取、不修改 FIKA 的 `fika.jsonc` 或任何客户配置**。FIKA 的 `backendIp` / `backendPort` 请在 mod 配置中自行维护。
+开局前，客户端把自己的存档传给主机；散场后，再从主机把联机进度拉回本机。程序只搬运 `user\profiles` 下的 JSON 存档，不注入游戏、不碰游戏内存；**只读读取 FIKA 的 `fika.jsonc`，用 `http.port` 预填本机监听端口，绝不修改、备份或重写任何 FIKA / 客户配置**。服务端不需要监听公网 IP：本机监听默认走 `127.0.0.1`，由樱花 frp 一类的隧道把外部地址/端口转发进来。
 
 > 非 SPT / FIKA 官方项目，与 Battlestate Games、SPT 团队无隶属关系。第一次使用前，请先手动备份自己的存档。
 
@@ -22,7 +22,7 @@
 - 上传和回传都校验 SHA256，内容不对不会落盘。
 - 覆盖同名存档前保留一份 `.bak`，只保留最近一份。
 - 传输先写 `.receiving` 临时文件，校验通过后才原子替换。
-- 默认使用 6 位连接码；连接码通过 HMAC 挑战应答验证，不在网络上明文发送。
+- 界面为熟人小圈子设计：开服端只需开隧道并把隧道地址告诉队友，队友在客户端手填地址与端口，不涉及账号、密码或连接码。
 
 ## 启动：先选这次的角色
 
@@ -37,35 +37,33 @@
 
 ![开服端](docs/images/host.png)
 
-开服端是整场联机的主机。所有队友的存档会先汇总到这台电脑，再由这台电脑启动 SPT 服务器。
-
-> 截图中的 `203.0.113.10` 为示例地址；实际使用时，请以你的端口转发或内网穿透工具分配给你的地址为准。
+开服端是整场联机的主机。所有队友的存档会先汇总到这台电脑，再由这台电脑启动 SPT 服务器。所有配置项都直接显示在主界面，不需要展开或收起。
 
 ### 1. 第一次使用（只做一次）
 
-打开 exe，在选择页点「进入开服端」，然后展开「高级设置」：
+打开 exe，在选择页点「进入开服端」，在主界面上配置：
 
 1. 「存档目录」选到 `...\SPT_Runtime\user\profiles`。程序会尝试从服务器程序路径反推，通常不用手动填。
 2. 「服务器程序路径」选到 `SPT.Server.exe`。如果存档目录已经选对，程序也会尝试自动找到它。
-3. 端口默认 `64542`。「监听 IP」填写本机用于接收连接的地址：仅本机测试可填 `127.0.0.1`；同一局域网直连可填 `0.0.0.0`；使用端口转发或内网穿透工具时，填写该工具分配给本机的地址。本工具不依赖特定服务商。
-4. 连接码默认开启并自动生成 6 位数字，不用自己记。
+3. 「本地端口」是本机监听端口：选好 `SPT.Server.exe` 后，程序会**只读**读取同目录下的 `user\mods\fika-server\assets\configs\fika.jsonc`，用 `http.port` 预填。已经手动改过的端口不会被静默覆盖；FIKA 端口被占用时会自动尝试默认端口 `64542`。
 
-之后日常使用不需要再打开高级设置。
+不会修改 FIKA 文件。不需要填写公网监听 IP：本机监听地址固定从程序配置读取，默认 `127.0.0.1`，樱花 frp 客户端把外部端口转发到本机的「本地端口」即可。只有在隧道客户端不在本机等高级场景，才需要手动改 `config.ini` 的 `bind_host`；普通用户不要填公网 IP。
 
 程序不会全盘搜索 `SPT.Server.exe`：优先用配置里的 `[host] server_path`；为空时从存档目录按 `profiles → user → SPT_Runtime` 反推。两边都填了就不会自动改写，路径指向另一套 SPT 时也只按填写的路径启动。
 
 ### 2. 开局：点击主按钮
 
-1. 点击「开始收档」。状态灯变绿，按钮会变成「启动服务器」。
-2. 上方「连接信息（发给队友）」会显示地址和连接码。点击「复制连接信息」，将整段内容发送到群里。
-3. 队友在客户端粘贴这段内容，点击「上传本机存档」。
+1. 先开好你的隧道（如樱花 frp），把**隧道分配给你的地址和端口**告诉队友——程序界面上的「本机监听」只显示本地端口，那个地址不能发给队友。
+2. 点击「开始收档」。状态灯变绿，按钮会变成「启动服务器」，「本次队伍」显示「已收 N 份」。
+3. 队友在客户端填写你告知的地址和端口，上传存档。
 4. 每收到一份，「本次队伍」会增加一行；等所有人显示「已上传」再开服。
 
 ### 3. 启动服务器
 
 队友到齐后，点击同一个主按钮（此时文字是「启动服务器」）：
 
-- 程序会启动你填写的 `SPT.Server.exe`，并记住这个进程。
+- 程序会先提示「已收到 N 份队友存档」，确认队友都上传完才继续。
+- 确认后会启动你填写的 `SPT.Server.exe`，并记住这个进程。
 - 主按钮变成「散场并回传」。
 - 如果服务器崩溃或被手动关闭，状态会变成「服务器已退出」，主按钮仍会提示散场，不会自动重开。
 
@@ -73,21 +71,20 @@
 
 对局结束后，先让所有队友退出游戏，再点击「散场并回传」：
 
-1. 程序会询问一次是否关闭本次启动的 SPT 服务器；确认后自动切到回传监听。
+1. 程序会提示本次队伍人数，并询问是否关闭本次启动的 SPT 服务器；确认后自动切到回传监听。
 2. 队友的客户端会自动发现主机已散场，主按钮变成「拉取最新存档」。
-3. 回传不再逐个人工确认；连接码已经通过，主机自动放行。
-4. 队友拉完后，可以点高级设置里的「停止回传」，再关闭程序。
+3. 回传不再逐个人工确认。所有已登记队友都拉取后，还会留 30 秒余量给迟到队友，再自动停止回传；期间状态栏会提示剩余时间。
+4. 需要提前结束时，可点「停止回传」，再关闭程序。
 
 ### 开服端按钮速查
 
 | 按钮 | 什么时候点 | 结果 |
 | --- | --- | --- |
 | 开始收档 | 队友准备上传前 | 开始监听，接收客户端存档 |
-| 启动服务器 | 队友全部上传后 | 启动 `SPT.Server.exe`，准备开服 |
-| 散场并回传 | 游戏结束、队友退出后 | 关闭本次服务器，切换到回传 |
-| 复制连接信息 | 需要发地址和连接码时 | 复制整段连接信息 |
+| 启动服务器 | 队友全部上传后 | 确认份数后启动 `SPT.Server.exe`，准备开服 |
+| 散场并回传 | 游戏结束、队友退出后 | 确认人数后关闭本次服务器，切换到回传 |
+| 停止收档 / 停止回传 | 需要提前结束监听时 | 停止当前接收或回传 |
 | 打开备份 | 想找回旧档时 | 打开 `profiles\backups` |
-| 高级设置 | 第一次配置或换端口/地址 | 展开底层参数 |
 
 ---
 
@@ -95,20 +92,20 @@
 
 ![客户端](docs/images/client.png)
 
-客户端和开服端是**同一个 exe**，不需要另外下载。
+客户端和开服端是**同一个 exe**，不需要另外下载。主机地址与端口直接显示在主界面，不需要进入任何折叠设置。
 
 ### 1. 准备本机存档
 
 1. 完全退出游戏。
 2. 打开 exe，在选择页点「进入客户端」。
-3. 「本机存档」下拉框会按修改时间倒序列出本机存档，默认选最新一份。如果为空，展开「高级设置」选到本机的 `...\SPT_Runtime\user\profiles`，再点「刷新」。
+3. 「本机存档」下拉框会按修改时间倒序列出本机存档，默认选最新一份。如果为空，在主界面选到本机的 `...\SPT_Runtime\user\profiles`，再点「刷新」。
 
 下方会显示玩家昵称、玩家 ID、大小和最后修改时间，确认没有选错人。
 
-### 2. 连接主机：粘贴整段信息
+### 2. 连接主机：手填地址和端口
 
-1. 把开服端发来的整段连接信息粘贴到「主机连接信息（可选）」里。
-2. 点击「应用连接信息」，程序会自动识别地址、端口和 6 位连接码。
+1. 向主机索要他**隧道分配的地址和端口**（不是主机本机的 `127.0.0.1`）。
+2. 在主界面「主机地址」「端口」填入这两项。
 3. 点击主按钮「连接主机」。
 
 程序会自动判断主机当前状态：
@@ -133,14 +130,14 @@
 3. 点击「拉取最新存档」。
 4. 程序会先留 `.bak` 和 `profiles\backups` 快照，再覆盖本机档。
 
-如果本机存档比主机档新，程序**不会覆盖**本机进度，而是把主机档另存到 `profiles\backups\conflicts\<玩家ID>.remote-<时间>.json`，状态栏会明确告诉你。想用主机档时，再到 `profiles\backups` 或高级设置里手动处理。
+如果本机存档比主机档新，程序**不会覆盖**本机进度，而是把主机档另存到 `profiles\backups\conflicts\<玩家ID>.remote-<时间>.json`，主按钮显示「未覆盖 · 需处理」而不是「可以进入游戏」，状态栏会明确说明原因。想用主机档时，再到 `profiles\backups` 手动处理。
 
 ### 客户端按钮速查
 
 | 按钮 | 什么时候点 | 结果 |
 | --- | --- | --- |
-| 应用连接信息 | 收到主机的整段连接信息后 | 自动识别地址、端口、连接码 |
-| 连接主机 | 第一次连接时 | 自动探测主机状态 |
+| 连接主机 | 第一次连接时 | 按填写的地址和端口探测主机状态 |
+| 重新连接主机 | 地址变更或连接中断后 | 用当前填写的地址重新探测 |
 | 上传本机存档 | 主机正在收档、游戏已退出 | 把本机存档传到主机 |
 | 拉取最新存档 | 主机已散场、游戏已退出 | 把主机存档拉回本机并自动防覆盖 |
 | 取消 | 传输进行中 | 请求中断当前传输 |
@@ -148,27 +145,26 @@
 
 ---
 
-## 连接码与地址
+## 地址与隧道
 
-连接码解决的是「谁能连进来」，不是传输加密。程序默认只监听本机，适合套一层端口转发或内网穿透使用。
+程序默认只监听本机 `127.0.0.1`，不会把本机地址暴露到公网。队友要连你，需要你在开服端开好端口转发或内网穿透，并把**隧道分配的地址和端口**告诉他；开服端界面上的「本机监听」只用于本机排查，不是发给队友的连接信息。
 
-| 使用场景 | 开服端「监听 IP」 | 客户端「主机地址」 | 说明 |
+| 使用场景 | 开服端「本地端口」 | 客户端「主机地址」 | 说明 |
 | --- | --- | --- | --- |
-| 同一台电脑测试 | `127.0.0.1` | `127.0.0.1` | 只用于本机验证 |
-| 同一局域网 | `0.0.0.0` | 主机的局域网 IP | 防火墙需放行端口 |
-| 虚拟局域网（Tailscale / ZeroTier / WireGuard） | `127.0.0.1` | 虚拟网络分配给主机的地址 | 不依赖特定服务商 |
-| 端口转发 / 内网穿透 | 工具分配给本机的地址 | 工具提供的公网地址与端口 | 以工具实际分配为准 |
+| 同一台电脑测试 | `64542` | `127.0.0.1:64542` | 只用于本机验证 |
+| 同一局域网 | 默认 | 主机的局域网 IP 与端口 | 防火墙需放行端口 |
+| 虚拟局域网（Tailscale / ZeroTier / WireGuard） | 默认 | 虚拟网络分配给主机的地址与端口 | 不依赖特定服务商 |
+| 端口转发 / 内网穿透（樱花 frp 等） | 默认 | 工具提供的公网/隧道地址与外部端口 | 隧道客户端把外部端口转发到本机「本地端口」 |
 | 公网直连 | 不推荐 | 不推荐 | 至少套 TLS 隧道并限制来源 |
 
-连接码默认开启。开服端点「换一个」会更换本局连接码；客户端关闭「使用连接码」后不会发送连接码，如果主机仍启用连接码，连通会被拒绝。
+熟人小圈子把地址口头或在群里发给队友即可；需要更强访问控制时，在端口转发或内网穿透层做限制。
 
 ## 安全与备份
 
 - **不要把 `64542` 直接暴露到公网。** 使用 Tailscale、ZeroTier、WireGuard 等虚拟局域网，或带 TLS 的端口转发 / 内网穿透，并只把地址发给本次一起玩的人。
-- 6 位连接码用于挡住误连和随手扫端口的人，不是强密码；不要在公网裸奔。
 - 传输没有 TLS 加密，安全性由所使用的端口转发或内网穿透方案负责。
 - 覆盖前默认保留 `.bak` 和 `profiles\backups` 快照（每个玩家最近 10 份）；程序退出或异常中断后，下次开始接收会清理残留的 `.receiving` 临时文件。
-- 拉取时如果本机档明显比主机档新，程序不会覆盖本机，而是把主机档另存为 `.remote-<时间>.json`。
+- 拉取时如果本机档明显比主机档新，程序不会覆盖本机，而是把主机档另存到 `profiles\backups\conflicts` 下，界面明确提示「未覆盖 · 需处理」。
 - 只处理 `user\profiles` 下的 `.json`；不会执行存档里的内容，也不会写注册表或上报遥测。
 - 第一次使用建议先拿一份不重要的存档演练，确认上传、回传和 `.bak` 都符合预期。
 
@@ -176,7 +172,7 @@
 
 **连接被拒绝或超时？**
 
-先确认开服端点过「开始收档」、两边端口一致、客户端填的是主机侧地址；使用端口转发或内网穿透时，不要填成本机的 `127.0.0.1`。
+先确认开服端点过「开始收档」、两边端口一致、客户端填的是隧道分配的地址，而不是主机本机的 `127.0.0.1`。
 
 **提示「两端程序版本不一致」？**
 
@@ -188,11 +184,11 @@
 
 **拉取后进度没变？**
 
-确认拉取的是主机散场后的存档，且拉取前游戏已经退出；查看 `.bak` 时间，确认覆盖确实发生。
+主按钮若显示「未覆盖 · 需处理」，说明本机档比主机档新，程序没有覆盖，主机档已另存到 `profiles\backups\conflicts`。确认拉取的是主机散场后的存档、且拉取前游戏已经退出；查看 `.bak` 时间，确认覆盖确实发生。
 
-**为什么没有账号密码？**
+**为什么没有账号密码或连接码？**
 
-这是熟人小圈子工具。连接码 + 端口转发 / 内网穿透已经覆盖目标场景；需要更强认证时，在端口转发或内网穿透层做访问控制。
+这是熟人小圈子工具，靠"地址只发给本次一起玩的人"和隧道层的访问控制来限定范围。需要更强认证时，在端口转发或内网穿透层做限制。
 
 更细的故障排查见 [docs/使用说明.md](docs/使用说明.md)。
 
@@ -217,20 +213,18 @@ profile_dir = D:\SPT\user\profiles
 listen_port = 64542
 bind_host = 127.0.0.1
 server_path = D:\SPT\SPT.Server.exe
+fika_defaults_applied = 0
 
 [client]
 profile_dir = D:\SPT\user\profiles
 server_ip = 127.0.0.1
 server_port = 64542
 launcher_path = D:\SPT\SPT.Launcher.exe
-use_connect_code = 1
-
-[security]
-connect_code = 482913
-auth_enabled = 1
 ```
 
-`use_connect_code` 是客户端自己的开关；`auth_enabled` 是开服端的开关。旧版配置里已经不用的字段会被忽略，并在下次保存时清理。
+`listen_port` 是本机监听端口，由樱花等隧道把外部端口转发到这里；`bind_host` 默认 `127.0.0.1`，表示只监听本机，普通用户不需要把公网 IP 填到这里。`fika_defaults_applied` 是程序内部标记：第一次从 FIKA 预填后置 `1`，之后不会自动覆盖手动修改；把它改回 `0` 可让下次启动重新预填默认值。
+
+旧版配置里已经不用的字段（`advertise_host`、`advertise_port`、`connect_code`、`auth_enabled`、`use_connect_code`）会被忽略，并在下次保存时清理；界面上也不再提供连接码入口。
 
 ## 从源码运行
 
@@ -256,13 +250,11 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install pyinstaller
 
-# 中英文分别构建
-powershell -ExecutionPolicy Bypass -File .\build.ps1 -Language all
-
-# 只构建其中一种
-powershell -ExecutionPolicy Bypass -File .\build.ps1 -Language zh
-powershell -ExecutionPolicy Bypass -File .\build.ps1 -Language en
+# 中英文分别构建（需要 PowerShell 7 / pwsh）
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Python "C:\Python314\python.exe" -Language all
 ```
+
+> 注意：Windows PowerShell 5.1 下 `build.ps1` 会因 `-LiteralPath` 配 `-Include` 的兼容问题误删 staging 里的 `.py` 文件，导致构建失败。请用 PowerShell 7（`pwsh`），并显式传入带 PyInstaller 与 tkinter 的 Python 路径。
 
 产物：
 
@@ -277,20 +269,20 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -Language en
 python -m unittest discover -s tests -v
 ```
 
-当前自动化测试覆盖：连通测试、模式回报、错误连接码、上传新建、上传覆盖 + 备份、回传 + 本机备份、主机拒绝回传、模式不匹配、非法内容、缺失玩家 ID、路径穿越。
+当前自动化测试覆盖：连通测试、模式回报、上传新建、上传覆盖 + 备份、回传 + 本机备份、主机拒绝回传、模式不匹配、非法内容、缺失玩家 ID、路径穿越、界面文案本地化。
 
 ## 目录结构
 
 ```text
 src/超级地狱传/
-  protocol.py      帧协议、SHA256、HMAC 挑战应答
+  protocol.py      帧协议、SHA256
   config.py        config.ini 读写与旧版兼容
   i18n.py          构建期中英文案
   profiles.py      存档扫描、校验、备份、原子替换
   winproc.py       Windows 进程检测
   transfer.py      上传 / 回传客户端 + 收档服务端
   ui/              tkinter 单窗口、双角色面板
-tests/             核心传输测试
+tests/             核心传输与文案测试
 docs/              协议、使用说明、路线图和界面截图
 build.ps1          中英文单文件 exe 构建
 .github/workflows/ CI 与 Release
@@ -300,14 +292,14 @@ build.ps1          中英文单文件 exe 构建
 
 - 仅支持 Windows；没有做 Linux/macOS 的进程检测和打包适配。
 - 传输不加密；公网使用必须自行配置端口转发、内网穿透或虚拟局域网。
-- 不做游戏内自动操作，不注入进程；不读取、不修改 FIKA 配置、游戏文件或客户配置。
+- 不做游戏内自动操作，不注入进程；只读读取 FIKA 配置用于预填本机监听端口，绝不修改 FIKA、游戏文件或客户配置。
 - 启动器只支持手动打开，不保证所有 SPT 版本都能直接进入游戏。
 - 只处理 `user\profiles` 下的 `.json`，不处理 mod、配置、注册表或其他目录。
-- 6 位连接码不是强密码；它的定位是熟人小圈子 + 端口转发 / 内网穿透。
+- 熟悉的队友之间靠地址和隧道限定访问范围；没有账号体系，也不做端到端加密。
 
 ## English
 
-Super Hell Save Bridge is a small Windows utility for Escape from Tarkov SPT/FIKA co-op groups. One executable contains both roles: the host receives teammates' profiles before a session and serves them back afterwards; the joining player uploads before playing and pulls the authoritative save back after the host ends the session. It includes connection-code authentication, SHA256 verification, atomic replace and a `.bak` backup before overwrite. Transport is **not encrypted**; use it over a private network, port forwarder or tunnel you control. Not affiliated with SPT or Battlestate Games.
+Super Hell Save Bridge is a small Windows utility for Escape from Tarkov SPT/FIKA co-op groups. One executable contains both roles: the host receives teammates' profiles before a session and serves them back afterwards; the joining player uploads before playing and pulls the authoritative save back after the host ends the session. It includes SHA256 verification, atomic replace and a `.bak` backup before overwrite. Transport is **not encrypted**; use it over a private network, port forwarder or tunnel you control. Not affiliated with SPT or Battlestate Games.
 
 Chinese and English are built as two separate executables from the same source: `dist\zh\超级地狱传.exe` and `dist\en\Super-Hell-Save-Bridge.exe`. The English build uses its own `%APPDATA%\Super Hell Save Bridge` config directory; it is not a runtime language switch inside one exe.
 
