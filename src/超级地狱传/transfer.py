@@ -256,7 +256,7 @@ def download(
                     # 不把冲突副本写进 profiles 根目录：SPT 会扫描根目录下的
                     # *.json，额外的玩家档可能被当成新存档加载。
                     target = os.path.join(
-                        dest_dir, "backups", "conflicts",
+                        profiles.backup_root(dest_dir), "conflicts",
                         f"{profile_id}.remote-{stamp}.json",
                     )
                     conflict = True

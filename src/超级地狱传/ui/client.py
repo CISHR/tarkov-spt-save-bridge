@@ -14,7 +14,7 @@ from .. import winproc
 from ..config import Config, save_config
 from ..discovery import best_profile_dir
 from ..i18n import tr
-from ..profiles import ProfileInfo, scan_profiles
+from ..profiles import ProfileInfo, backup_root, migrate_legacy_snapshots, scan_profiles
 from ..transfer import MODE_RECEIVE, MODE_SERVE, Result
 from ..transfer import download as transfer_download
 from ..transfer import ping as transfer_ping
@@ -197,6 +197,9 @@ class ClientPanel(ttk.Frame):
                     tr("检测到临时测试目录，已忽略；请选择实际的 SPT 存档目录。"),
                     "#b45309",
                 )
+        moved = migrate_legacy_snapshots(self.var_dir.get())
+        if moved:
+            self.log("info", f"已把 {moved} 份旧快照移出 SPT 备份目录")
         self.refresh_profiles()
         self._ready = True
         self._refresh_primary()
@@ -747,7 +750,7 @@ class ClientPanel(ttk.Frame):
         if not directory:
             messagebox.showwarning("没有存档目录", "先选择存档目录。")
             return
-        backups = os.path.join(directory, "backups")
+        backups = backup_root(directory)
         try:
             os.makedirs(backups, exist_ok=True)
         except OSError as exc:

@@ -19,7 +19,7 @@ from ..config import Config, DEFAULT_BIND, DEFAULT_PORT, save_config
 from ..discovery import best_profile_dir
 from ..fika import read_fika_network
 from ..i18n import tr
-from ..profiles import read_profile
+from ..profiles import backup_root, migrate_legacy_snapshots, read_profile
 from ..transfer import MODE_RECEIVE, MODE_SERVE, TransferServer
 from .friendly import friendly_error
 from .widgets import Lamp, fmt_size, localize_tree, open_folder
@@ -288,6 +288,9 @@ class HostPanel(ttk.Frame):
                     self.var_server.set(guessed)
                     cfg.server_path = guessed
                     self.log("info", f"自动找到服务器：{guessed}")
+        moved = migrate_legacy_snapshots(self.var_dir.get())
+        if moved:
+            self.log("info", f"已把 {moved} 份旧快照移出 SPT 备份目录")
         if not cfg.fika_defaults_applied:
             self._apply_fika_defaults(auto=True)
         self._mode = MODE_RECEIVE
@@ -416,7 +419,7 @@ class HostPanel(ttk.Frame):
         if not directory:
             messagebox.showwarning("没有存档目录", "先选择存档目录。")
             return
-        backups = os.path.join(directory, "backups")
+        backups = backup_root(directory)
         try:
             os.makedirs(backups, exist_ok=True)
         except OSError as exc:

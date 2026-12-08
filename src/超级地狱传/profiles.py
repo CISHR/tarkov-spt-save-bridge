@@ -12,6 +12,16 @@ from datetime import datetime
 
 PROFILE_NAME = re.compile(r"^[A-Za-z0-9_\-\.]{1,120}\.json$", re.IGNORECASE)
 MAX_PROFILE_SIZE = 64 * 1024 * 1024
+# SPT 自己会把全量备份写进 profiles\backups\<yyyy-MM-dd_HH-mm-ss>，
+# 并在启动时按这个格式校验目录名；本程序的快照不能混进去，否则 SPT 会报
+# “Invalid backup folder name format”。因此单独放一个目录。
+BACKUP_DIR_NAME = "SaveBridgeBackups"
+_LEGACY_SNAPSHOT_DIR = re.compile(r"^[0-9a-f]{24}$", re.IGNORECASE)
+
+
+def backup_root(profile_dir: str) -> str:
+    """本程序自己的快照根目录（不占用 SPT 的 backups）。"""
+    return os.path.join((profile_dir or "").strip().strip('"'), BACKUP_DIR_NAME)
 
 
 @dataclass
@@ -146,7 +156,7 @@ def snapshot_file(path: str, keep: int = 10) -> str | None:
     if not os.path.isfile(path):
         return None
     profile_id = profile_id_from_path(path)
-    root = os.path.join(os.path.dirname(path), "backups", profile_id)
+    root = os.path.join(backup_root(os.path.dirname(path)), profile_id)
     os.makedirs(root, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     dest = os.path.join(root, f"{stamp}.json")
@@ -161,6 +171,59 @@ def snapshot_file(path: str, keep: int = 10) -> str | None:
     except OSError:
         pass
     return dest
+
+
+def migrate_legacy_snapshots(profile_dir: str) -> int:
+    """把旧版误写进 SPT `backups` 的本程序快照搬到自己的目录。
+
+    旧版用 `backups\\<玩家ID>` 和 `backups\\conflicts`，SPT 启动时会把它当成
+    非法备份目录并刷警告。这里只搬这两种明确属于本程序的目录，SPT 自己的
+    `yyyy-MM-dd_HH-mm-ss` 备份原样保留。返回搬移的文件数。
+    """
+    directory = (profile_dir or "").strip().strip('"')
+    # 只处理 SPT 的 user\profiles；用户随手选的其它目录里也可能有同名
+    # backups 文件夹，不能去动。
+    if os.path.basename(os.path.normpath(directory)).lower() != "profiles":
+        return 0
+    legacy_root = os.path.join(directory, "backups")
+    if not os.path.isdir(legacy_root):
+        return 0
+    moved = 0
+    try:
+        names = os.listdir(legacy_root)
+    except OSError:
+        return 0
+    for name in names:
+        if name == "conflicts":
+            dest_dir = os.path.join(backup_root(directory), "conflicts")
+        elif _LEGACY_SNAPSHOT_DIR.match(name):
+            dest_dir = os.path.join(backup_root(directory), name)
+        else:
+            continue
+        src_dir = os.path.join(legacy_root, name)
+        if not os.path.isdir(src_dir):
+            continue
+        try:
+            files = [f for f in os.listdir(src_dir)
+                     if os.path.isfile(os.path.join(src_dir, f))]
+        except OSError:
+            continue
+        for filename in files:
+            src = os.path.join(src_dir, filename)
+            dest = os.path.join(dest_dir, filename)
+            try:
+                if os.path.exists(dest):
+                    continue
+                os.makedirs(dest_dir, exist_ok=True)
+                shutil.move(src, dest)
+                moved += 1
+            except OSError:
+                pass
+        try:
+            os.rmdir(src_dir)  # 只有搬空后才删旧目录，搬不动就留着
+        except OSError:
+            pass
+    return moved
 
 
 def replace_with_temp(temp_path: str, target_path: str, make_backup: bool = True,

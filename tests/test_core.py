@@ -10,10 +10,12 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from 超级地狱传.protocol import ProtocolError, recv_frame  # noqa: E402
+from 超级地狱传.profiles import migrate_legacy_snapshots  # noqa: E402
 from 超级地狱传.transfer import (  # noqa: E402
     MODE_RECEIVE,
     MODE_SERVE,
@@ -44,8 +46,12 @@ class TransferTest(unittest.TestCase):
         self.client_file = os.path.join(self.client_dir, PID + ".json")
         self.host_file = os.path.join(self.host_dir, PID + ".json")
         self.servers: list[TransferServer] = []
+        # 真机可能正开着 SPT 服务器；测试只验证协议，不依赖本机进程状态。
+        self._proc_patch = patch("超级地狱传.winproc.server_running", return_value=None)
+        self._proc_patch.start()
 
     def tearDown(self) -> None:
+        self._proc_patch.stop()
         for server in self.servers:
             server.stop()
         # Windows 上服务线程可能还持有文件句柄，清理失败不影响断言
@@ -176,7 +182,7 @@ class TransferTest(unittest.TestCase):
         self.assertNotEqual(alt, self.client_file)
         self.assertEqual(
             os.path.dirname(alt),
-            os.path.join(self.client_dir, "backups", "conflicts"),
+            os.path.join(self.client_dir, "SaveBridgeBackups", "conflicts"),
         )
         self.assertTrue(os.path.isfile(alt))
         self.assertEqual(self.read_json(alt)["info"]["nickname"], "Host")
@@ -208,12 +214,49 @@ class TransferTest(unittest.TestCase):
             self.write_json(self.client_file, profile_doc(nickname=f"v{index}", marker=str(index)))
             result = upload("127.0.0.1", server.port, CODE, self.client_file, PID)
             self.assertTrue(result.ok, result.message)
-        backup_root = os.path.join(self.host_dir, "backups", PID)
+        backup_root = os.path.join(self.host_dir, "SaveBridgeBackups", PID)
         snapshots = [
             name for name in os.listdir(backup_root)
             if name.endswith(".json")
         ]
         self.assertGreaterEqual(len(snapshots), 2)
+
+    def test_snapshots_stay_out_of_spt_backup_folder(self) -> None:
+        """SPT 会校验 profiles\\backups 下的目录名，本程序的快照不能写进去。"""
+        server = self.start(MODE_RECEIVE)
+        self.write_json(self.client_file, profile_doc(nickname="one"))
+        self.write_json(self.host_file, profile_doc(nickname="old"))
+        self.assertTrue(upload("127.0.0.1", server.port, CODE, self.client_file, PID).ok)
+        self.assertTrue(os.path.isdir(
+            os.path.join(self.host_dir, "SaveBridgeBackups", PID)
+        ))
+        self.assertFalse(os.path.exists(os.path.join(self.host_dir, "backups")))
+
+    def test_migrates_legacy_snapshots_out_of_spt_backups(self) -> None:
+        profiles_dir = os.path.join(self.tmp, "profiles")
+        legacy = os.path.join(profiles_dir, "backups", PID)
+        os.makedirs(legacy)
+        snap = os.path.join(legacy, "20261207-193429-420686.json")
+        self.write_json(snap, profile_doc(marker="legacy"))
+        spt_dir = os.path.join(profiles_dir, "backups", "2026-12-08_09-32-15")
+        os.makedirs(spt_dir)
+        spt_file = os.path.join(spt_dir, PID + ".json")
+        self.write_json(spt_file, profile_doc(marker="spt"))
+        moved = migrate_legacy_snapshots(profiles_dir)
+        self.assertEqual(moved, 1)
+        self.assertTrue(os.path.isfile(os.path.join(
+            profiles_dir, "SaveBridgeBackups", PID, "20261207-193429-420686.json"
+        )))
+        self.assertFalse(os.path.exists(legacy))
+        self.assertTrue(os.path.isfile(spt_file))
+
+    def test_migration_ignores_non_spt_directories(self) -> None:
+        """用户选的普通目录里若恰好有 backups，不能乱搬。"""
+        legacy = os.path.join(self.client_dir, "backups", "conflicts")
+        os.makedirs(legacy)
+        self.write_json(os.path.join(legacy, "x.json"), profile_doc())
+        self.assertEqual(migrate_legacy_snapshots(self.client_dir), 0)
+        self.assertTrue(os.path.isfile(os.path.join(legacy, "x.json")))
 
     def test_download_rejected(self) -> None:
         server = self.start(MODE_SERVE, ask_download=lambda info: False)
