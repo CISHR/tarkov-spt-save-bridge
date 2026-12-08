@@ -12,6 +12,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .. import winproc
 from ..config import Config, save_config
+from ..discovery import best_profile_dir
 from ..i18n import tr
 from ..profiles import ProfileInfo, scan_profiles
 from ..transfer import MODE_RECEIVE, MODE_SERVE, Result
@@ -182,6 +183,13 @@ class ClientPanel(ttk.Frame):
                 self.var_dir.set(guessed)
                 cfg.client_profile_dir = guessed
                 self.log("info", f"自动找到存档目录：{guessed}")
+        # 路径和启动器都为空时，扫描常见盘符位置；不覆盖已填的值。
+        if not self.var_dir.get().strip() and not self.var_launcher.get().strip():
+            discovered = best_profile_dir()
+            if discovered:
+                self.var_dir.set(discovered)
+                cfg.client_profile_dir = discovered
+                self.log("info", f"自动找到存档目录：{discovered}")
         if cfg.client_profile_dir_ignored:
             cfg.client_profile_dir_ignored = False
             if not self.var_dir.get().strip():

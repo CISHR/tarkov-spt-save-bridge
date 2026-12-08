@@ -16,6 +16,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .. import winproc
 from ..config import Config, DEFAULT_BIND, DEFAULT_PORT, save_config
+from ..discovery import best_profile_dir
 from ..fika import read_fika_network
 from ..i18n import tr
 from ..profiles import read_profile
@@ -275,6 +276,18 @@ class HostPanel(ttk.Frame):
                 self.var_server.set(guessed)
                 cfg.server_path = guessed
                 self.log("info", f"自动找到服务器：{guessed}")
+        # 两端路径都为空时，扫描常见盘符位置；不覆盖任何已填的值。
+        if not self.var_dir.get().strip() and not self.var_server.get().strip():
+            discovered = best_profile_dir()
+            if discovered:
+                self.var_dir.set(discovered)
+                cfg.host_profile_dir = discovered
+                self.log("info", f"自动找到存档目录：{discovered}")
+                guessed = self._guess_server_path(discovered)
+                if guessed:
+                    self.var_server.set(guessed)
+                    cfg.server_path = guessed
+                    self.log("info", f"自动找到服务器：{guessed}")
         if not cfg.fika_defaults_applied:
             self._apply_fika_defaults(auto=True)
         self._mode = MODE_RECEIVE
