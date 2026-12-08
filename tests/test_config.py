@@ -60,11 +60,40 @@ class ConfigAuthTest(unittest.TestCase):
         self.assertEqual(load_config(self.path).client_profile_dir, "")
 
     def test_fika_defaults_flag_round_trip(self) -> None:
-        cfg = Config(fika_defaults_applied=True, advertise_port="40000")
+        cfg = Config(fika_defaults_applied=True, listen_port="40000")
         save_config(cfg, self.path)
         loaded = load_config(self.path)
         self.assertTrue(loaded.fika_defaults_applied)
-        self.assertEqual(loaded.advertise_port, "40000")
+        self.assertEqual(loaded.listen_port, "40000")
+
+    def test_save_clears_deprecated_fields(self) -> None:
+        cfg = Config(
+            advertise_host="203.0.113.10",
+            advertise_port="40000",
+            connect_code="123456",
+            auth_enabled=True,
+            client_auth_enabled=True,
+        )
+        save_config(cfg, self.path)
+        loaded = load_config(self.path)
+        self.assertEqual(loaded.advertise_host, "")
+        self.assertEqual(loaded.advertise_port, "")
+        self.assertEqual(loaded.connect_code, "")
+        self.assertFalse(loaded.auth_enabled)
+        self.assertFalse(loaded.client_auth_enabled)
+
+    def test_save_removes_legacy_server_section(self) -> None:
+        self.write(
+            "[server]\nprofile_dir = D:\\Old\\profiles\npassword = old\n\n"
+            "[app]\nrole = host\n"
+        )
+        cfg = load_config(self.path)
+        self.assertEqual(cfg.host_profile_dir, "D:\\Old\\profiles")
+        save_config(cfg, self.path)
+        with open(self.path, "r", encoding="utf-8") as f:
+            text = f.read()
+        self.assertNotIn("[server]", text)
+        self.assertNotIn("password", text)
 
     def test_is_ephemeral_path(self) -> None:
         self.assertTrue(is_ephemeral_path(os.path.join(self._tmp.name, "client")))

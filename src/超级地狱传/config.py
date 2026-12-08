@@ -193,10 +193,17 @@ def save_config(cfg: Config, path: str | None = None) -> str:
         "auth_enabled": int(cfg.auth_enabled),
     })
 
-    # 清掉旧版的密码键和旧段落，避免留下不再读取的配置
-    for section in ("client", "server", "host"):
+    # 迁移：清掉旧版密码键和已废弃字段，避免留下不再读取的配置。
+    # load_config 仍会兼容读取这些字段，但保存时不再写出。
+    deprecated = {
+        "host": ("advertise_host", "advertise_port", "password"),
+        "client": ("use_connect_code", "password"),
+        "security": ("connect_code", "auth_enabled"),
+    }
+    for section, keys in deprecated.items():
         if parser.has_section(section):
-            parser.remove_option(section, "password")
+            for key in keys:
+                parser.remove_option(section, key)
     if parser.has_section("server"):
         parser.remove_section("server")
 

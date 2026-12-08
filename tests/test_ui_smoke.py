@@ -1,0 +1,93 @@
+# -*- coding: utf-8 -*-
+"""UI 冒烟：按 exe 真实路径构建两端界面，不进入主循环。
+
+无 tkinter 的环境自动跳过，避免让 CI 因系统依赖失败。
+"""
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+try:
+    import tkinter as tk
+except ImportError:  # pragma: no cover - 取决于运行环境
+    tk = None
+
+if tk is not None:
+    from 超级地狱传.ui.app import App
+    from 超级地狱传.ui.dialogs import WelcomeDialog
+
+
+@unittest.skipIf(tk is None, "tkinter 不可用，跳过 UI 冒烟")
+class UiSmokeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self._old_config = os.environ.get("SUPER_HELL_CONFIG")
+        self.config = os.path.join(self._tmp.name, "config.ini")
+
+    def tearDown(self) -> None:
+        if self._old_config is None:
+            os.environ.pop("SUPER_HELL_CONFIG", None)
+        else:
+            os.environ["SUPER_HELL_CONFIG"] = self._old_config
+        self._tmp.cleanup()
+
+    def build(self, role: str, with_welcome: bool):
+        os.environ["SUPER_HELL_CONFIG"] = self.config
+        with open(self.config, "w", encoding="utf-8") as f:
+            f.write(f"[app]\nrole = {role}\n")
+
+        root = tk.Tk()
+        if with_welcome:
+            original = WelcomeDialog.show
+
+            def fake_show(self):
+                self.result = role
+                self.destroy()
+                return role
+
+            WelcomeDialog.show = fake_show
+            try:
+                app = App(root, show_welcome=True)
+            finally:
+                WelcomeDialog.show = original
+        else:
+            app = App(root, show_welcome=False)
+        root.update()
+        return root, app
+
+    def test_host_panel_builds(self) -> None:
+        root, app = self.build("host", with_welcome=False)
+        try:
+            self.assertEqual(type(app.panel).__name__, "HostPanel")
+            self.assertIsNotNone(app.panel.winfo_manager())
+        finally:
+            root.destroy()
+
+    def test_client_panel_builds(self) -> None:
+        root, app = self.build("client", with_welcome=False)
+        try:
+            self.assertEqual(type(app.panel).__name__, "ClientPanel")
+            self.assertIsNotNone(app.panel.winfo_manager())
+        finally:
+            root.destroy()
+
+    def test_host_builds_through_welcome(self) -> None:
+        root, app = self.build("host", with_welcome=True)
+        try:
+            self.assertEqual(type(app.panel).__name__, "HostPanel")
+        finally:
+            root.destroy()
+
+    def test_client_builds_through_welcome(self) -> None:
+        root, app = self.build("client", with_welcome=True)
+        try:
+            self.assertEqual(type(app.panel).__name__, "ClientPanel")
+        finally:
+            root.destroy()
+
+
+if __name__ == "__main__":
+    unittest.main()
