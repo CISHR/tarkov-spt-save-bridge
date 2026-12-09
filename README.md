@@ -6,8 +6,6 @@
 
 > 非 SPT / FIKA 官方项目，与 Battlestate Games、SPT 团队无隶属关系。第一次使用前，请先手动备份自己的存档。
 
-![启动选择页](docs/images/welcome.png)
-
 ## 它解决什么问题
 
 逃离塔科夫 SPT / FIKA 联机时，权威进度在主机。客户端如果一直用自己的旧档，容易出现「一局结束，进度没带回来」；如果直接拿主机的档覆盖，又可能把主机进度错盖到别人身上。
@@ -34,8 +32,6 @@
 ---
 
 ## 开服端：从收档到开服
-
-![开服端](docs/images/host.png)
 
 开服端是整场联机的主机。所有队友的存档会先汇总到这台电脑，再由这台电脑启动 SPT 服务器。所有配置项都直接显示在主界面，不需要展开或收起。
 
@@ -84,13 +80,11 @@
 | 启动服务器 | 队友全部上传后 | 确认份数后启动 `SPT.Server.exe`，准备开服 |
 | 散场并回传 | 游戏结束、队友退出后 | 确认人数后关闭本次服务器，切换到回传 |
 | 停止收档 / 停止回传 | 需要提前结束监听时 | 停止当前接收或回传 |
-| 打开备份 | 想找回旧档时 | 打开 `profiles\backups` |
+| 打开备份 | 想找回旧档时 | 打开 `profiles\SaveBridgeBackups` |
 
 ---
 
 ## 客户端（加入端）：开局上传，散场拉回
-
-![客户端](docs/images/client.png)
 
 客户端和开服端是**同一个 exe**，不需要另外下载。主机地址与端口直接显示在主界面，不需要进入任何折叠设置。
 
@@ -128,9 +122,9 @@
 1. 主机点「散场并回传」后，客户端会自动发现，按钮变成「拉取最新存档」。
 2. 完全退出游戏。
 3. 点击「拉取最新存档」。
-4. 程序会先留 `.bak` 和 `profiles\backups` 快照，再覆盖本机档。
+4. 程序会先留 `.bak` 和 `profiles\SaveBridgeBackups` 快照，再覆盖本机档。
 
-如果本机存档比主机档新，程序**不会覆盖**本机进度，而是把主机档另存到 `profiles\backups\conflicts\<玩家ID>.remote-<时间>.json`，主按钮显示「未覆盖 · 需处理」而不是「可以进入游戏」，状态栏会明确说明原因。想用主机档时，再到 `profiles\backups` 手动处理。
+如果本机存档比主机档新，程序**不会覆盖**本机进度，而是把主机档另存到 `profiles\SaveBridgeBackups\conflicts\<玩家ID>.remote-<时间>.json`，主按钮显示「未覆盖 · 需处理」而不是「可以进入游戏」，状态栏会明确说明原因。想用主机档时，再到 `profiles\SaveBridgeBackups` 手动处理。
 
 ### 客户端按钮速查
 
@@ -141,7 +135,7 @@
 | 上传本机存档 | 主机正在收档、游戏已退出 | 把本机存档传到主机 |
 | 拉取最新存档 | 主机已散场、游戏已退出 | 把主机存档拉回本机并自动防覆盖 |
 | 取消 | 传输进行中 | 请求中断当前传输 |
-| 打开备份 | 想找回旧档时 | 打开 `profiles\backups` |
+| 打开备份 | 想找回旧档时 | 打开 `profiles\SaveBridgeBackups` |
 
 ---
 
@@ -163,8 +157,8 @@
 
 - **不要把 `64542` 直接暴露到公网。** 使用 Tailscale、ZeroTier、WireGuard 等虚拟局域网，或带 TLS 的端口转发 / 内网穿透，并只把地址发给本次一起玩的人。
 - 传输没有 TLS 加密，安全性由所使用的端口转发或内网穿透方案负责。
-- 覆盖前默认保留 `.bak` 和 `profiles\backups` 快照（每个玩家最近 10 份）；程序退出或异常中断后，下次开始接收会清理残留的 `.receiving` 临时文件。
-- 拉取时如果本机档明显比主机档新，程序不会覆盖本机，而是把主机档另存到 `profiles\backups\conflicts` 下，界面明确提示「未覆盖 · 需处理」。
+- 覆盖前默认保留 `.bak` 和 `profiles\SaveBridgeBackups` 快照（每个玩家最近 10 份）；SPT 自己的全量备份仍在 `profiles\backups`，本程序不会往里写，避免 SPT 启动时报 `Invalid backup folder name format`。程序退出或异常中断后，下次开始接收会清理残留的 `.receiving` 临时文件。
+- 拉取时如果本机档明显比主机档新，程序不会覆盖本机，而是把主机档另存到 `profiles\SaveBridgeBackups\conflicts` 下，界面明确提示「未覆盖 · 需处理」。
 - 只处理 `user\profiles` 下的 `.json`；不会执行存档里的内容，也不会写注册表或上报遥测。
 - 第一次使用建议先拿一份不重要的存档演练，确认上传、回传和 `.bak` 都符合预期。
 
@@ -184,13 +178,11 @@
 
 **拉取后进度没变？**
 
-主按钮若显示「未覆盖 · 需处理」，说明本机档比主机档新，程序没有覆盖，主机档已另存到 `profiles\backups\conflicts`。确认拉取的是主机散场后的存档、且拉取前游戏已经退出；查看 `.bak` 时间，确认覆盖确实发生。
+主按钮若显示「未覆盖 · 需处理」，说明本机档比主机档新，程序没有覆盖，主机档已另存到 `profiles\SaveBridgeBackups\conflicts`。确认拉取的是主机散场后的存档、且拉取前游戏已经退出；查看 `.bak` 时间，确认覆盖确实发生。
 
 **为什么没有账号密码或连接码？**
 
 这是熟人小圈子工具，靠"地址只发给本次一起玩的人"和隧道层的访问控制来限定范围。需要更强认证时，在端口转发或内网穿透层做限制。
-
-更细的故障排查见 [docs/使用说明.md](docs/使用说明.md)。
 
 ## 配置文件
 
@@ -266,7 +258,7 @@ GitHub Release 中统一用英文名发布，并附一份合并的 `SHA256SUMS.t
 - `Super-Hell-Save-Bridge-ZH.exe`（中文界面）
 - `Super-Hell-Save-Bridge-EN.exe`（英文界面）
 
-两个版本界面、数据目录和 exe 完全分开：中文版配置在 `%APPDATA%\超级地狱传`，英文版配置在 `%APPDATA%\Super Hell Save Bridge`。构建脚本只把运行所需的 `src` 与 `assets` 复制到临时 staging，不带 `tests`、`docs`、`.git` 或本地配置，并在构建期写入 `i18n.py` 的 `BUILD_LANG`；工作区源码仍保持中文默认值。
+两个版本界面、数据目录和 exe 完全分开：中文版配置在 `%APPDATA%\超级地狱传`，英文版配置在 `%APPDATA%\Super Hell Save Bridge`。构建脚本只把运行所需的 `src` 与 `assets` 复制到临时 staging，不带 `tests`、`.git` 或本地配置，并在构建期写入 `i18n.py` 的 `BUILD_LANG`；工作区源码仍保持中文默认值。
 
 ## 测试
 
@@ -288,7 +280,6 @@ src/超级地狱传/
   transfer.py      上传 / 回传客户端 + 收档服务端
   ui/              tkinter 单窗口、双角色面板
 tests/             核心传输与文案测试
-docs/              协议、使用说明、路线图和界面截图
 build.ps1          中英文单文件 exe 构建
 .github/workflows/ CI 与 Release
 ```
