@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
-"""角色选择。"""
+"""角色选择与冲突档管理对话框。"""
 
 from __future__ import annotations
 
 import os
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
+from .. import profiles
 from ..i18n import tr
 from ..protocol import APP_VERSION
-from .widgets import localize_tree, resource_path
+from .widgets import fmt_size, localize_tree, resource_path
 
 
 class _BaseDialog(tk.Toplevel):
@@ -142,6 +143,113 @@ class WelcomeDialog(_BaseDialog):
         for widget in (card, lead_label, detail_label, feature_label):
             widget.bind("<Button-1>", lambda _e, value=role: self._choose(value))
         return card
+
+
+class ConflictDialog(_BaseDialog):
+    """列出散场回传时另存的冲突副本，让玩家决定用哪份覆盖本机。"""
+
+    def __init__(self, root: tk.Tk, profile_dir: str):
+        super().__init__(root, "冲突存档处理", 720, 420)
+        self.profile_dir = profile_dir
+        self._items: list[profiles.ConflictInfo] = []
+        self._build()
+        localize_tree(self)
+        self.bind("<Escape>", lambda _e: self._cancel())
+
+    def _build(self) -> None:
+        head = ttk.Frame(self, padding=(16, 14, 16, 4))
+        head.pack(fill="x")
+        ttk.Label(head, text="冲突存档处理",
+                  font=("Microsoft YaHei UI", 14, "bold")).pack(anchor="w")
+        ttk.Label(head, text="这些是主机发回、但比本机旧的存档。程序没有自动覆盖，请决定如何处理。",
+                  foreground="#6b7280", wraplength=660).pack(anchor="w", pady=(4, 0))
+
+        body = ttk.Frame(self, padding=(16, 8, 16, 4))
+        body.pack(fill="both", expand=True)
+        columns = ("player", "nickname", "time", "size")
+        self.tree = ttk.Treeview(body, columns=columns, show="headings", height=9)
+        for key, label, width in (
+            ("player", "玩家 ID", 210),
+            ("nickname", "昵称", 130),
+            ("time", "副本时间", 170),
+            ("size", "大小", 90),
+        ):
+            self.tree.heading(key, text=label)
+            self.tree.column(key, width=width, anchor="w")
+        self.tree.pack(side="left", fill="both", expand=True)
+        scrollbar = ttk.Scrollbar(body, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        self.tree.bind("<<TreeviewSelect>>", self._on_select)
+
+        actions = ttk.Frame(self, padding=(16, 6, 16, 14))
+        actions.pack(fill="x")
+        self.btn_apply = ttk.Button(actions, text="应用到本机并备份", command=self._apply,
+                                    state="disabled", width=20)
+        self.btn_apply.pack(side="left")
+        self.btn_delete = ttk.Button(actions, text="删除该副本", command=self._delete,
+                                     state="disabled", width=14)
+        self.btn_delete.pack(side="left", padx=(8, 0))
+        ttk.Button(actions, text="关闭", command=self._cancel, width=10).pack(side="right")
+
+    def _on_shown(self) -> None:
+        self._reload()
+
+    def _reload(self) -> None:
+        self._items = profiles.scan_conflicts(self.profile_dir)
+        for row in self.tree.get_children():
+            self.tree.delete(row)
+        for item in self._items:
+            self.tree.insert("", "end", iid=item.path, values=(
+                item.profile_id, item.nickname, item.mtime_text,
+                fmt_size(item.size),
+            ))
+        self.btn_apply.configure(state="disabled")
+        self.btn_delete.configure(state="disabled")
+
+    def _selected(self) -> profiles.ConflictInfo | None:
+        selection = self.tree.selection()
+        if not selection:
+            return None
+        path = selection[0]
+        return next((item for item in self._items if item.path == path), None)
+
+    def _on_select(self, _event=None) -> None:
+        state = "normal" if self._selected() else "disabled"
+        self.btn_apply.configure(state=state)
+        self.btn_delete.configure(state=state)
+
+    def _apply(self) -> None:
+        item = self._selected()
+        if not item:
+            return
+        if not messagebox.askyesno(
+            "应用冲突存档",
+            f"将用这份存档覆盖本机的 {item.profile_id}.json。\n"
+            "当前本机存档会先留一份 .bak 和快照。确定继续？",
+        ):
+            return
+        try:
+            backup = profiles.apply_conflict(self.profile_dir, item)
+        except Exception as exc:
+            messagebox.showerror("应用失败", str(exc))
+            return
+        messagebox.showinfo("已应用", "冲突存档已覆盖到本机；副本已从待处理列表移除。" +
+                            (f"\n原档备份：{os.path.basename(backup)}" if backup else ""))
+        self._reload()
+
+    def _delete(self) -> None:
+        item = self._selected()
+        if not item:
+            return
+        if not messagebox.askyesno("删除副本", "确定删除这份冲突副本？此操作不可恢复。"):
+            return
+        try:
+            os.remove(item.path)
+        except OSError as exc:
+            messagebox.showerror("删除失败", str(exc))
+            return
+        self._reload()
 
     def _center(self) -> None:
         self.update_idletasks()

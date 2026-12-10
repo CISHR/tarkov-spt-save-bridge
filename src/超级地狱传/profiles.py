@@ -17,11 +17,31 @@ MAX_PROFILE_SIZE = 64 * 1024 * 1024
 # “Invalid backup folder name format”。因此单独放一个目录。
 BACKUP_DIR_NAME = "SaveBridgeBackups"
 _LEGACY_SNAPSHOT_DIR = re.compile(r"^[0-9a-f]{24}$", re.IGNORECASE)
+# 冲突副本：<玩家ID>.remote-<时间戳>.json
+_CONFLICT_NAME = re.compile(r"^(.+)\.remote-([0-9]{8}-[0-9]{6}-[0-9]{6})\.json$", re.IGNORECASE)
 
 
 def backup_root(profile_dir: str) -> str:
     """本程序自己的快照根目录（不占用 SPT 的 backups）。"""
     return os.path.join((profile_dir or "").strip().strip('"'), BACKUP_DIR_NAME)
+
+
+@dataclass
+class ConflictInfo:
+    """一份待处理的远端冲突副本。"""
+    path: str
+    profile_id: str
+    remote_stamp: str
+    size: int
+    mtime: float
+    nickname: str = ""
+
+    @property
+    def mtime_text(self) -> str:
+        try:
+            return datetime.fromtimestamp(self.mtime).strftime("%Y-%m-%d %H:%M:%S")
+        except (OSError, ValueError):
+            return self.remote_stamp
 
 
 @dataclass
@@ -108,6 +128,67 @@ def scan_profiles(directory: str) -> tuple[list[ProfileInfo], int]:
         found.append(item)
     found.sort(key=lambda item: item.mtime, reverse=True)
     return found, skipped
+
+
+def conflicts_dir(profile_dir: str) -> str:
+    return os.path.join(backup_root(profile_dir), "conflicts")
+
+
+def scan_conflicts(profile_dir: str) -> list[ConflictInfo]:
+    """列出所有待处理的冲突副本，按时间倒序。"""
+    directory = conflicts_dir(profile_dir)
+    if not os.path.isdir(directory):
+        return []
+    found: list[ConflictInfo] = []
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return []
+    for name in names:
+        match = _CONFLICT_NAME.match(name)
+        if not match:
+            continue
+        profile_id, stamp = match.group(1), match.group(2)
+        if not safe_profile_id(profile_id):
+            continue
+        path = os.path.join(directory, name)
+        try:
+            size = os.path.getsize(path)
+            mtime = os.path.getmtime(path)
+        except OSError:
+            continue
+        item = ConflictInfo(path=path, profile_id=profile_id,
+                            remote_stamp=stamp, size=size, mtime=mtime)
+        try:
+            doc = _read_json(path)
+            meta = doc.get("info") if isinstance(doc.get("info"), dict) else {}
+            item.nickname = str(meta.get("nickname") or meta.get("username") or "")
+        except Exception:
+            pass
+        found.append(item)
+    found.sort(key=lambda item: item.mtime, reverse=True)
+    return found
+
+
+def apply_conflict(profile_dir: str, conflict: ConflictInfo) -> str | None:
+    """把一份冲突副本覆盖到本机存档，返回 .bak 路径。
+
+    先校验内容与玩家 ID 一致，再备份当前本机档，最后原子替换。
+    校验失败时抛 ValueError，调用方据提示用户。
+    """
+    if not safe_profile_id(conflict.profile_id):
+        raise ValueError("玩家 ID 非法")
+    if not os.path.isfile(conflict.path):
+        raise ValueError("冲突副本已不存在")
+    valid, _code, message = validate_file(conflict.path, conflict.profile_id)
+    if not valid:
+        raise ValueError(message)
+    target = os.path.join((profile_dir or "").strip().strip('"'),
+                          conflict.profile_id + ".json")
+    parent = os.path.dirname(target)
+    if not parent or not os.path.isdir(parent):
+        raise ValueError("本机存档目录不存在")
+    return replace_with_temp(conflict.path, target, make_backup=True)
 
 
 def validate_doc(doc: object, expected_id: str) -> tuple[bool, str, str]:

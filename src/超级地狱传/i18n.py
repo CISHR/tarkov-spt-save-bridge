@@ -350,6 +350,8 @@ EN: dict[str, str] = {
         "The receiving side has no valid save folder",
     "正在接收其他存档，请稍后再试":
         "Another save is being received; try again later",
+    "这名玩家的存档正在接收中，请稍后再试":
+        "This player's save is being received; try again later",
     "本机没有这个玩家的存档": "No save for this player on the host",
     "存档大小异常": "Invalid save size",
     "主机拒绝了这次回传": "Host declined this download",
@@ -363,6 +365,14 @@ EN: dict[str, str] = {
     "回传成功 · ": "Return complete · ",
     " · ": " · ",
     "接收端异常：": "Receiver error: ",
+    "处理冲突": "Resolve conflicts",
+    "导出诊断": "Export diagnostics",
+    "保存诊断报告": "Save diagnostics report",
+    "诊断报告已保存": "Diagnostics report saved",
+    "导出失败": "Export failed",
+    "发现新版本 ": "New version available: ",
+    "，点击查看": " — click to view",
+    "已是最新版本": "Up to date",
 }
 
 # 动态文本（f-string）不会命中上面的完整键；用这些短语做二次替换。

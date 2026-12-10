@@ -75,10 +75,6 @@ class Config:
     server_ip: str = DEFAULT_BIND
     server_port: str = DEFAULT_PORT
     launcher_path: str = ""
-    client_auth_enabled: bool = False
-
-    connect_code: str = ""
-    auth_enabled: bool = False
 
 
 def _get(parser: configparser.ConfigParser, section: str, key: str, default: str = "") -> str:
@@ -129,10 +125,6 @@ def load_config(path: str | None = None) -> Config:
     cfg.server_ip = _get(parser, "client", "server_ip", DEFAULT_BIND)
     cfg.server_port = _get(parser, "client", "server_port", DEFAULT_PORT)
     cfg.launcher_path = _get(parser, "client", "launcher_path", "")
-    cfg.client_auth_enabled = _bool(_get(parser, "client", "use_connect_code", "0"), False)
-
-    cfg.connect_code = _get(parser, "security", "connect_code", "")
-    cfg.auth_enabled = _bool(_get(parser, "security", "auth_enabled", "0"), False)
 
     # 旧版没有 [app] role：按存在的旧段落推断一次
     if not cfg.role:
@@ -143,14 +135,6 @@ def load_config(path: str | None = None) -> Config:
         elif has_host and not has_client:
             cfg.role = ROLE_HOST
     return cfg
-
-
-def ensure_host_code(cfg: Config) -> str:
-    from .protocol import gen_connect_code
-
-    if cfg.auth_enabled and not cfg.connect_code:
-        cfg.connect_code = gen_connect_code()
-    return cfg.connect_code
 
 
 def _set(parser: configparser.ConfigParser, section: str, values: dict) -> None:
@@ -186,15 +170,9 @@ def save_config(cfg: Config, path: str | None = None) -> str:
         "server_ip": cfg.server_ip,
         "server_port": cfg.server_port,
         "launcher_path": cfg.launcher_path,
-        "use_connect_code": int(cfg.client_auth_enabled),
-    })
-    _set(parser, "security", {
-        "connect_code": cfg.connect_code,
-        "auth_enabled": int(cfg.auth_enabled),
     })
 
-    # 迁移：清掉旧版密码键和已废弃字段，避免留下不再读取的配置。
-    # load_config 仍会兼容读取这些字段，但保存时不再写出。
+    # 迁移：清掉旧版连接码 / 密码键和已废弃字段，避免留下不再读取的配置。
     deprecated = {
         "host": ("advertise_host", "advertise_port", "password"),
         "client": ("use_connect_code", "password"),

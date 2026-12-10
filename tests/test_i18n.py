@@ -19,7 +19,7 @@ class I18nTest(unittest.TestCase):
     def test_common_ui_text_is_english(self) -> None:
         self.assertEqual(i18n.tr("未开始接收"), "Not receiving")
         self.assertEqual(i18n.tr("开始接收"), "Receiving")
-        self.assertEqual(i18n.tr("连接码："), "Connection code: ")
+        self.assertEqual(i18n.tr("本地端口："), "Local port: ")
 
     def test_dynamic_message_has_no_chinese(self) -> None:
         text = i18n.tr("端口 64542 无法监听：拒绝访问")

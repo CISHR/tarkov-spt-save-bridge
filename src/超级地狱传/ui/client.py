@@ -14,8 +14,10 @@ from .. import winproc
 from ..config import Config, save_config
 from ..discovery import best_profile_dir
 from ..i18n import tr
-from ..profiles import ProfileInfo, backup_root, migrate_legacy_snapshots, scan_profiles
+from ..profiles import (ProfileInfo, backup_root, migrate_legacy_snapshots,
+                        scan_conflicts, scan_profiles)
 from ..transfer import MODE_RECEIVE, MODE_SERVE, Result
+from .dialogs import ConflictDialog
 from ..transfer import download as transfer_download
 from ..transfer import ping as transfer_ping
 from ..transfer import upload as transfer_upload
@@ -157,6 +159,11 @@ class ClientPanel(ttk.Frame):
         self.btn_download.pack(side="left", padx=(8, 0))
         ttk.Button(manual, text="打开备份", width=14, command=self._open_backups).pack(
             side="left", padx=(8, 0))
+        self.btn_conflicts = ttk.Button(manual, text="处理冲突", width=12,
+                                        command=self._open_conflicts)
+        self.btn_conflicts.pack(side="left", padx=(8, 0))
+        ttk.Button(manual, text="导出诊断", width=12,
+                   command=self.app.export_diagnostics).pack(side="left", padx=(8, 0))
 
         self.txt = tk.Text(outer, height=6, state="disabled", font=("Consolas", 9),
                            background="#111827", foreground="#d1d5db", relief="flat")
@@ -202,6 +209,7 @@ class ClientPanel(ttk.Frame):
         if moved:
             self.log("info", f"已把 {moved} 份旧快照移出 SPT 备份目录")
         self.refresh_profiles()
+        self._refresh_conflict_button()
         self._ready = True
         self._refresh_primary()
 
@@ -218,8 +226,6 @@ class ClientPanel(ttk.Frame):
         cfg.client_profile_dir = self.var_dir.get().strip()
         cfg.server_ip = self.var_ip.get().strip() or "127.0.0.1"
         cfg.server_port = self.var_port.get().strip() or "64542"
-        cfg.connect_code = ""
-        cfg.client_auth_enabled = False
         cfg.launcher_path = self.var_launcher.get().strip()
 
     def _current_code(self) -> str:
@@ -295,6 +301,7 @@ class ClientPanel(ttk.Frame):
             self.lbl_profile.configure(text=tr("尚未识别到存档文件" + (f"（跳过 {skipped} 个）" if skipped else "")))
         if skipped and labels:
             self.log("warn", f"有 {skipped} 个文件不是合法存档，已跳过")
+        self._refresh_conflict_button()
         if self._ready:
             self._refresh_primary()
 
@@ -766,6 +773,23 @@ class ClientPanel(ttk.Frame):
             messagebox.showwarning("打不开备份", f"无法创建备份目录：{exc}")
             return
         open_folder(backups)
+
+    def _open_conflicts(self) -> None:
+        directory = self.var_dir.get().strip().strip('"')
+        if not directory:
+            messagebox.showwarning("没有存档目录", "先选择存档目录。")
+            return
+        ConflictDialog(self.root, directory).show()
+        self._refresh_conflict_button()
+
+    def _refresh_conflict_button(self) -> None:
+        """有待处理冲突时给按钮加提示，避免小白错过「未覆盖 · 需处理」。"""
+        if not hasattr(self, "btn_conflicts"):
+            return
+        directory = self.var_dir.get().strip().strip('"')
+        count = len(scan_conflicts(directory))
+        text = f"处理冲突（{count}）" if count else "处理冲突"
+        self.btn_conflicts.configure(text=tr(text) if count else tr("处理冲突"))
 
     # ---------------- 线程 → UI
     def _drain(self) -> None:

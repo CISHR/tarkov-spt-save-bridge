@@ -43,11 +43,9 @@ class HostPanel(ttk.Frame):
         self._last_server_exit_code: object | None = None
         # 网络线程只读这些普通字段，绝不直接访问 Tk 变量。
         self._profile_dir_snapshot = ""
-        self._code_snapshot = ""
 
         self.server = TransferServer(
             get_profile_dir=lambda: self._profile_dir_snapshot,
-            get_code=lambda: self._code_snapshot,
             get_mode=lambda: self._mode,
             log=self._log_threadsafe,
             on_event=self._event_threadsafe,
@@ -165,6 +163,8 @@ class HostPanel(ttk.Frame):
         self.btn_serve.pack(side="left", padx=(8, 0))
         ttk.Button(manual, text="打开备份", width=14, command=self._open_backups).pack(
             side="left", padx=(8, 0))
+        ttk.Button(manual, text="导出诊断", width=12,
+                   command=self.app.export_diagnostics).pack(side="left", padx=(8, 0))
 
         self.txt = tk.Text(outer, height=6, state="disabled", font=("Consolas", 9),
                            background="#111827", foreground="#d1d5db", relief="flat")
@@ -253,16 +253,12 @@ class HostPanel(ttk.Frame):
     def _snapshot_server_state(self) -> None:
         """只在 UI 线程调用；网络线程通过普通字段读取快照。"""
         self._profile_dir_snapshot = self.var_dir.get().strip().strip('"')
-        self._code_snapshot = ""
 
     def _load(self) -> None:
         cfg = self.cfg
         self.var_dir.set(cfg.host_profile_dir)
         self.var_port.set(cfg.listen_port)
         self.var_ip.set(cfg.bind_host or "127.0.0.1")
-        # 熟人圈子不使用连接码；旧配置里残留的码一并清掉。
-        cfg.auth_enabled = False
-        cfg.connect_code = ""
         self.var_server.set(cfg.server_path)
         if not self.var_dir.get().strip() and self.var_server.get().strip():
             guessed = self._guess_profile_dir(self.var_server.get().strip())
@@ -305,8 +301,6 @@ class HostPanel(ttk.Frame):
         cfg.bind_host = self.var_ip.get().strip() or "127.0.0.1"
         cfg.advertise_host = ""
         cfg.advertise_port = ""
-        cfg.auth_enabled = False
-        cfg.connect_code = ""
         cfg.server_path = self.var_server.get().strip()
         self._snapshot_server_state()
 

@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""帧协议、哈希与连接码挑战应答。两端共用，不依赖界面。"""
+"""帧协议、哈希与挑战应答。两端共用，不依赖界面。
+
+mac 字段为协议兼容保留：当前熟人圈子不使用连接码，挑战应答以空码运行。
+"""
 
 from __future__ import annotations
 
@@ -13,7 +16,7 @@ import struct
 from typing import BinaryIO, Callable
 
 PROTO_VERSION = 2
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 MAX_HEADER = 64 * 1024
 MAX_BODY = 64 * 1024 * 1024
@@ -158,7 +161,3 @@ def check_mac(code: str, nonce: str, action: str, profile_id: str, mac: str) -> 
         return hmac.compare_digest(expected.encode("ascii"), mac.encode("ascii"))
     except (UnicodeEncodeError, AttributeError):
         return False
-
-
-def gen_connect_code() -> str:
-    return f"{secrets.randbelow(1_000_000):06d}"

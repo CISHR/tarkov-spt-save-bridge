@@ -3,12 +3,16 @@
 
 from __future__ import annotations
 
+import os
 import tkinter as tk
-from tkinter import messagebox, ttk
+import webbrowser
+from tkinter import filedialog, messagebox, ttk
 
 from ..config import ROLE_CLIENT, ROLE_HOST, load_config, save_config
+from ..diagnostics import build_report, save_report
 from ..i18n import install_messagebox_translation, tr
 from ..protocol import APP_VERSION
+from ..update import check_async
 from .client import ClientPanel
 from .dialogs import WelcomeDialog
 from .host import HostPanel
@@ -22,6 +26,7 @@ class App:
         self.cfg = load_config()
         self.panel = None
         self._banner_after = None
+        self._update_url = ""
 
         apply_icon(root)
         root.title(tr(f"超级地狱传 · SPT 存档摆渡 v{APP_VERSION}"))
@@ -59,6 +64,28 @@ class App:
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.deiconify()
         apply_icon(root)
+        check_async(self._on_update_check)
+
+    def _on_update_check(self, info) -> None:
+        """后台线程回调，切回 UI 线程更新提示。"""
+        if not info.available or not info.url:
+            return
+        try:
+            self.root.after(0, lambda: self._show_update(info.latest, info.url))
+        except Exception:
+            pass
+
+    def _show_update(self, latest: str, url: str) -> None:
+        self._update_url = url
+        self.lbl_update.configure(text=tr("发现新版本 ") + latest + tr("，点击查看"))
+
+    def _open_release(self, _event=None) -> None:
+        if not self._update_url:
+            return
+        try:
+            webbrowser.open(self._update_url)
+        except Exception:
+            pass
 
     def _build(self) -> None:
         self.header = ttk.Frame(self.root, padding=(14, 12, 14, 0))
@@ -66,6 +93,12 @@ class App:
         left = ttk.Frame(self.header)
         left.pack(side="left", fill="x", expand=True)
         ttk.Label(left, text="超级地狱传", font=("Microsoft YaHei UI", 18, "bold")).pack(side="left")
+
+        self.lbl_update = tk.Label(
+            self.header, text="", foreground="#2563eb", cursor="hand2",
+            font=("Microsoft YaHei UI", 9, "bold"))
+        self.lbl_update.pack(side="right", padx=(0, 8))
+        self.lbl_update.bind("<Button-1>", self._open_release)
 
         ttk.Label(self.header, text=f"v{APP_VERSION}", foreground="#9ca3af").pack(side="right", padx=(0, 12))
 
@@ -121,6 +154,29 @@ class App:
             self._banner_after = self.root.after(8000, lambda: self.show_banner(
                 "请先收齐队友存档，再启动服务器" if self.cfg.role == ROLE_HOST
                 else "开局前上传存档，散场后拉取存档", "idle"))
+
+    def export_diagnostics(self) -> None:
+        """导出一份可发给朋友排障的诊断报告，路径由用户选择。"""
+        logs: list[str] = []
+        widget = getattr(self.panel, "txt", None)
+        if widget is not None:
+            try:
+                logs = widget.get("1.0", "end").splitlines()
+            except Exception:
+                logs = []
+        path = filedialog.asksaveasfilename(
+            title=tr("保存诊断报告"),
+            defaultextension=".txt",
+            initialfile="超级地狱传-诊断报告.txt",
+            filetypes=[("Text files", "*.txt"), ("All files", "*.*")],
+        )
+        if not path:
+            return
+        try:
+            save_report(path, build_report(self.cfg, logs))
+            self.show_banner(tr("诊断报告已保存"), "ok")
+        except Exception as exc:
+            messagebox.showerror(tr("导出失败"), str(exc))
 
     def on_close(self) -> None:
         if self.panel is not None and self.panel.busy():

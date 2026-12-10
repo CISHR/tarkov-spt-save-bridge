@@ -40,7 +40,7 @@ def friendly_error(message: object) -> str:
     if "hash" in low or "sha256" in low:
         return tr("文件校验失败，本机原有存档未被修改。请重试。")
     if "auth" in low or "连接码" in text or "密码" in text:
-        return tr("连接码不正确。请让主机重新告知连接码。")
+        return tr("对方启用了本程序已取消的连接码认证，说明两端版本不同。请使用同一个 exe 版本。")
     if "mode" in low:
         return tr("主机当前状态与该操作不匹配。请稍候重试。")
     return tr("操作未成功：") + text + tr("。请重试；若仍失败，请将本句发送给主机。")

@@ -356,21 +356,27 @@ class TransferServer:
     def __init__(
         self,
         get_profile_dir: Callable[[], str],
-        get_code: Callable[[], str],
         get_mode: Callable[[], str],
         log: Callable[[str, str], None],
         on_event: Callable[[dict], None] | None = None,
         ask_download: Callable[[dict], bool] | None = None,
         max_conns: int = MAX_CONNS,
+        get_code: Callable[[], str] | None = None,
     ):
         self.get_profile_dir = get_profile_dir
-        self.get_code = get_code
+        # 协议层保留 mac 兼容字段；熟人圈子不再提供连接码入口，默认恒为空。
+        self.get_code = get_code or (lambda: "")
         self.get_mode = get_mode
         self.log = log
         self.on_event = on_event
         self.ask_download = ask_download
         self._sem = threading.Semaphore(max_conns)
-        self._transfer_lock = threading.Lock()
+        # 上传锁按玩家 ID 细化：不同队友可同时上传，同一玩家仍串行，
+        # 避免两份写同一 <id>.json 互相覆盖。
+        self._profile_locks: dict[str, threading.Lock] = {}
+        self._locks_guard = threading.Lock()
+        self._active_uploads = 0
+        self._active_guard = threading.Lock()
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._running = False
@@ -385,8 +391,25 @@ class TransferServer:
 
     @property
     def uploading(self) -> bool:
-        """是否有客户端正在上传存档；用于避免开服时截断传输。"""
-        return self._transfer_lock.locked()
+        """是否有任意玩家正在上传；用于避免开服/散场时截断传输。"""
+        with self._active_guard:
+            return self._active_uploads > 0
+
+    def _profile_lock(self, profile_id: str) -> threading.Lock:
+        with self._locks_guard:
+            lock = self._profile_locks.get(profile_id)
+            if lock is None:
+                lock = threading.Lock()
+                self._profile_locks[profile_id] = lock
+            return lock
+
+    def _enter_upload(self) -> None:
+        with self._active_guard:
+            self._active_uploads += 1
+
+    def _exit_upload(self) -> None:
+        with self._active_guard:
+            self._active_uploads = max(0, self._active_uploads - 1)
 
     def _cleanup_leftovers(self) -> None:
         directory = str(self.get_profile_dir() or "").strip()
@@ -634,9 +657,12 @@ class TransferServer:
         if hit:
             self._send_error(conn, "HOST_RUNNING", f"本机 {hit} 正在运行，请关闭 SPT 服务器 / FIKA 后重试")
             return
-        if not self._transfer_lock.acquire(blocking=False):
-            self._send_error(conn, "BUSY", "正在接收其他存档，请稍后再试")
+        # 同一玩家串行，不同玩家并发：锁粒度是 profile_id 而非全局。
+        profile_lock = self._profile_lock(profile_id)
+        if not profile_lock.acquire(blocking=False):
+            self._send_error(conn, "BUSY", "这名玩家的存档正在接收中，请稍后再试")
             return
+        self._enter_upload()
 
         target = os.path.join(directory, profile_id + ".json")
         temp = target + ".receiving"
@@ -683,7 +709,8 @@ class TransferServer:
                     os.remove(temp)
                 except OSError:
                     pass
-            self._transfer_lock.release()
+            self._exit_upload()
+            profile_lock.release()
 
     def _handle_download(self, conn: socket.socket, ip: str, profile_id: str) -> None:
         if self.get_mode() != MODE_SERVE:
