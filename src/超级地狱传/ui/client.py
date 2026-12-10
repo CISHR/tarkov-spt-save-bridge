@@ -30,6 +30,7 @@ class ClientPanel(ttk.Frame):
         self.root = app.root
         self.cfg: Config = app.cfg
         self._q: queue.Queue = queue.Queue()
+        self._active_profile_id = ""
         self._alive = True
         self._ping_token = 0
         self._ping_ok = False
@@ -299,6 +300,14 @@ class ClientPanel(ttk.Frame):
 
     def _profile_changed(self) -> None:
         item = self._profiles.get(self.var_profile.get())
+        pid = item.profile_id if item else ""
+        if pid != self._active_profile_id:
+            # 换档后“已上传/已拉取”只属于上一份存档，必须清零，
+            # 否则会给另一份存档显示错误的完成状态。
+            self._active_profile_id = pid
+            self._uploaded = False
+            self._downloaded = False
+            self._download_conflict = False
         if item:
             self.lbl_profile.configure(
                 text=tr(f"玩家：{item.nickname or tr('未命名')} · ID：{item.profile_id} · {fmt_size(item.size)} · 最后修改 {item.mtime_text}")

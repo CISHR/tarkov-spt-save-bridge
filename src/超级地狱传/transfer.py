@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 import os
 import socket
 import threading
@@ -21,6 +22,7 @@ from .protocol import (
     check_mac,
     make_mac,
     new_nonce,
+    ProtocolError,
     recv_body_to_file,
     recv_frame,
     recv_stream_header,
@@ -50,6 +52,12 @@ class TransferError(Exception):
 
 
 def _net_error(exc: Exception) -> TransferError:
+    if isinstance(exc, ProtocolError):
+        return TransferError("PROTOCOL", tr("对面不是本程序（地址或端口可能填错）"))
+    if isinstance(exc, json.JSONDecodeError):
+        return TransferError("PROTOCOL", tr("对面不是本程序（地址或端口可能填错）"))
+    if isinstance(exc, UnicodeDecodeError):
+        return TransferError("PROTOCOL", tr("对面不是本程序（地址或端口可能填错）"))
     if isinstance(exc, (socket.timeout, TimeoutError)):
         return TransferError("TIMEOUT", tr("连接超时：主机未监听、端口转发或内网穿透未连通，或 IP/端口不正确"))
     if isinstance(exc, ConnectionRefusedError):
@@ -519,7 +527,12 @@ class TransferServer:
         try:
             hello, _ = recv_frame(conn)
             if hello.get("v") != PROTO_VERSION:
-                self._send_error(conn, "VERSION", "两端程序版本不一致，请使用同一版本的超级地狱传")
+                client_version = str(hello.get("client_version") or "未知")
+                self._log_version_mismatch(ip, client_version)
+                self._send_error(
+                    conn, "VERSION",
+                    f"两端程序版本不一致：本机 {APP_VERSION}，对方 {client_version}；请使用同一版本的超级地狱传",
+                )
                 return
             action = str(hello.get("action") or "")
             profile_id = str(hello.get("profile_id") or "")
@@ -556,9 +569,10 @@ class TransferServer:
             else:
                 self._handle_download(conn, ip, profile_id)
         except Exception as exc:
+            # 详细异常只写主机日志，不外发给对端：原始文本可能含本机路径。
             self.log("err", f"{ip} 处理失败：{exc}")
             try:
-                self._send_error(conn, "ERROR", f"接收端异常：{exc}")
+                self._send_error(conn, "ERROR", "接收端处理失败，请查看主机日志")
             except OSError:
                 pass
         finally:
@@ -569,6 +583,11 @@ class TransferServer:
             except OSError:
                 pass
             self._sem.release()
+
+    def _log_version_mismatch(self, ip: str, client_version: str) -> None:
+        """版本不一致只记日志，不弹窗；让对端界面显示双方版本号。"""
+        self.log("warn", f"{ip} 协议版本不一致（本机协议 {PROTO_VERSION} / 程序 {APP_VERSION}，"
+                         f"对方程序 {client_version}），已拒绝")
 
     def _send_error(self, conn: socket.socket, code: str, message: str) -> None:
         try:

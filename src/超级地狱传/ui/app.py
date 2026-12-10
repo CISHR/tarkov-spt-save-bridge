@@ -6,7 +6,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from ..config import ROLE_CLIENT, ROLE_HOST, ensure_host_code, load_config, save_config
+from ..config import ROLE_CLIENT, ROLE_HOST, load_config, save_config
 from ..i18n import install_messagebox_translation, tr
 from ..protocol import APP_VERSION
 from .client import ClientPanel
@@ -45,8 +45,6 @@ class App:
                 root.destroy()
                 return
             self.cfg.role = role
-            if role == ROLE_HOST:
-                ensure_host_code(self.cfg)
             try:
                 save_config(self.cfg)
             except Exception:

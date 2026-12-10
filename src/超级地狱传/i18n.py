@@ -327,6 +327,10 @@ EN: dict[str, str] = {
         "SHA256 mismatch; the file may be corrupt. The local save was not changed.",
     "两端程序版本不一致，请使用同一版本的超级地狱传":
         "The two apps have different versions; use the same version of Super Hell Save Bridge",
+    "对面不是本程序（地址或端口可能填错）":
+        "That is not this app (wrong address or port?)",
+    "接收端处理失败，请查看主机日志":
+        "The host failed to process the request; check the host log",
     "未知的请求类型": "Unknown request type",
     "握手顺序不对": "Unexpected handshake order",
     "玩家 ID 在握手中被改动": "Player ID changed during the handshake",
@@ -696,6 +700,10 @@ EN.update({
         "The host is still running the server. Wait for it to wrap up, then download.",
     "两端程序版本不一致。请使用主机提供的同一版本程序。":
         "The two sides use different versions. Use the same version the host provided.",
+    "这是你自己电脑的地址。请改填主机发给你的隧道地址，而不是 127.0.0.1。":
+        "That is your own PC. Enter the tunnel address the host gave you, not 127.0.0.1.",
+    "连到的不是本程序——多半是地址或端口填错，或连到了 127.0.0.1 / 别的软件。请填写主机告知的隧道地址与端口。":
+        "That is not this app — likely a wrong address/port, 127.0.0.1, or another program. Enter the tunnel address and port the host gave you.",
     "未找到存档目录。请打开“高级设置”重新选择 profiles 文件夹。":
         "Save folder not found. Open Advanced and choose the profiles folder again.",
     "检测到临时测试目录，已忽略；请选择实际的 SPT 存档目录。":
