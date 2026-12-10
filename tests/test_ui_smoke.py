@@ -101,6 +101,36 @@ class UiSmokeTest(unittest.TestCase):
         finally:
             root.destroy()
 
+    def test_switching_profile_resets_done_state(self) -> None:
+        # 上传 A 后切到 B：B 不能继承 A 的“已上传/已拉取”状态。
+        root, app = self.build("client", with_welcome=False)
+        try:
+            panel = app.panel
+            # 造两份不同的存档档位。
+            from 超级地狱传.profiles import ProfileInfo
+
+            first = ProfileInfo(path="a.json", profile_id="a", nickname="", size=1, mtime=0)
+            second = ProfileInfo(path="b.json", profile_id="b", nickname="", size=1, mtime=0)
+            panel._profiles = {"A": first, "B": second}
+            # 先切到 A 建立基线，再模拟“A 已上传/已拉取”。
+            panel.var_profile.set("A")
+            panel._profile_changed()
+            panel._uploaded = True
+            panel._downloaded = True
+            panel._download_conflict = True
+            # 切到 B：B 不能继承 A 的完成状态。
+            panel.var_profile.set("B")
+            panel._profile_changed()
+            self.assertFalse(panel._uploaded)
+            self.assertFalse(panel._downloaded)
+            self.assertFalse(panel._download_conflict)
+            # 同一档位内刷新不应清掉状态（refresh_profiles 会重调 _profile_changed）。
+            panel._uploaded = True
+            panel._profile_changed()
+            self.assertTrue(panel._uploaded)
+        finally:
+            root.destroy()
+
 
 if __name__ == "__main__":
     unittest.main()
